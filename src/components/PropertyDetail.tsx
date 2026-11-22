@@ -327,7 +327,7 @@ export default function PropertyDetail({ property }: { property: PublicPropertyD
         </aside>
       </main>
       <footer className="bg-muted py-6 px-4 mt-12">
-        <div className="container mx-auto text-center text-muted-foreground text-sm">© 2025 Nombre y Logo. Todos los derechos reservados.</div>
+        <div className="container mx-auto text-center text-muted-foreground text-sm">© 2025 InmuConnect. Todos los derechos reservados.</div>
       </footer>
     </div>
   );

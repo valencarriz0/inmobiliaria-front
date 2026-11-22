@@ -97,10 +97,6 @@
 }
 
 @media (max-width: 400px) {
-  .user-header-brand-name {
-    display: none;
-  }
-
   .user-header-nav-item {
     gap: 2px;
     padding-inline: 7px;

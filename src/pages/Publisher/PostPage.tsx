@@ -2,9 +2,9 @@ import BotonVolver from "../../components/BotonVolver";
 import Header from "../../components/Header";
 import { useAuth } from "../../hooks/use-auth";
 import { Button } from "../../components/ui/button";
-import { Home } from "lucide-react";
 import { Link, Navigate } from "react-router-dom";
 import { publishingEntryRedirect } from "../../lib/auth-navigation";
+import brandMark from "../../assets/inmuconnect-mark.png";
 
 export default function Publish() {
   const { user } = useAuth();
@@ -16,7 +16,7 @@ export default function Publish() {
       <Header page="/register" />
       <BotonVolver to="/" />
       <main className="page-content flex-1 space-y-5">
-        <Home className="size-12 fill-primary text-foreground" aria-hidden="true" />
+        <img src={brandMark} alt="" width={48} height={48} className="size-12 dark:rounded-sm dark:bg-white" />
         <div className="space-y-2">
           <h1 className="text-3xl font-bold">Publicá tu propiedad</h1>
           <p className="text-lg text-muted-foreground">¿Tenés una inmobiliaria o sos propietario?</p>

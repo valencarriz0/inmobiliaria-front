@@ -2,7 +2,6 @@ import {
   Bell,
   Eye,
   Heart,
-  Home,
   LayoutDashboard,
   LogOut,
   MessageCircle,
@@ -20,6 +19,7 @@ import {
   DropdownMenuTrigger,
 } from "./ui/dropdown-menu";
 import NotificationsMenu from "./NotificationsMenu";
+import BrandLogo from "./BrandLogo";
 import HeaderPublishLink from "./HeaderPublishLink";
 import { canUseInterestedFeatures } from "../lib/user-properties";
 import { canManageFavorites } from "../lib/favorites";
@@ -48,11 +48,8 @@ export default function HeaderUser() {
   return (
     <header className="page-gutters user-header sticky top-0 z-50 isolate border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
       <div className="user-header-inner">
-        <Link to={home} aria-label="InmuConnect" className="user-header-brand flex items-center gap-1 sm:gap-2">
-          <Home className="h-5 w-5 shrink-0 text-foreground sm:h-6 sm:w-6" />
-          <span className="user-header-brand-name text-base font-bold text-foreground sm:text-xl">
-            InmuConnect
-          </span>
+        <Link to={home} className="user-header-brand flex max-w-full items-center">
+          <BrandLogo compactOnMobile />
         </Link>
 
         <nav className="user-header-navigation" aria-label="Navegación principal">

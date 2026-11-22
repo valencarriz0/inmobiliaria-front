@@ -9,7 +9,6 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { FieldError } from "../../components/ui/field-error";
 import { OPERATION_TYPES, PUBLICATION_STATUSES } from "../../constants/property";
 import { formatPrice } from "../../lib/formatters";
-import { ADMIN_PROPERTY_STATUS_CHANGED, type AdminPropertyStatusChange } from "../../lib/admin-property-events";
 import { adminService } from "../../services/adminService";
 import type { AdminProperty, AdminUser } from "../../types/admin";
 
@@ -74,9 +73,6 @@ export function AdminPropertiesSection() {
         if (property.id !== action.property.id) return [property];
         if (filters.status !== "all" && filters.status !== nextStatus) return [];
         return [{ ...property, publicationStatus: nextStatus }];
-      }));
-      window.dispatchEvent(new CustomEvent<AdminPropertyStatusChange>(ADMIN_PROPERTY_STATUS_CHANGED, {
-        detail: { before: action.property.publicationStatus, after: nextStatus },
       }));
       setAction(null);
     } catch (reason) {

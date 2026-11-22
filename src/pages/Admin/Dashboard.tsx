@@ -1,6 +1,6 @@
 import { useSearchParams } from "react-router-dom";
 import HeaderUser from "../../components/HeaderUser";
-import { AdminMetricsSection } from "./AdminMetricCards";
+import { AdminStatisticsSection } from "./AdminStatisticsSection";
 import { AdminPropertiesSection } from "./AdminPropertiesSection";
 import { AdminUsersSection } from "./AdminSections";
 import { AdminApplicationsSection } from "./AdminApplicationsSection";
@@ -11,19 +11,19 @@ const tabs = [
   ["publications", "Publicaciones"],
   ["users", "Usuarios"],
   ["applications", "Solicitudes de publicadores"],
+  ["statistics", "Estadísticas"],
 ] as const;
 type AdminTab = (typeof tabs)[number][0];
 
 export default function AdminDashboard() {
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedTab = searchParams.get("tab");
-  const activeTab: AdminTab = tabs.some(([tab]) => tab === requestedTab) ? requestedTab as AdminTab : "publications";
-  const selectTab = (tab: AdminTab) => setSearchParams(tab === "publications" ? {} : { tab });
+  const activeTab = tabs.find(([tab]) => tab === requestedTab)?.[0] ?? "statistics";
+  const selectTab = (tab: AdminTab) => setSearchParams(tab === "statistics" ? {} : { tab });
 
   return <div className="publisher-dashboard-page admin-dashboard-page">
     <HeaderUser />
     <main className="page-content admin-dashboard">
-      <AdminMetricsSection />
       <section aria-label="Gestión del panel administrador">
         <div className="publisher-tabs" role="tablist" aria-label="Secciones del panel administrador">
           {tabs.map(([tab, label]) => <button
@@ -54,6 +54,7 @@ export default function AdminDashboard() {
           {activeTab === "publications" && <AdminPropertiesSection />}
           {activeTab === "users" && <AdminUsersSection />}
           {activeTab === "applications" && <AdminApplicationsSection />}
+          {activeTab === "statistics" && <AdminStatisticsSection />}
         </div>
       </section>
     </main>

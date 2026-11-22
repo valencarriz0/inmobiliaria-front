@@ -1,4 +1,5 @@
 import type { Currency, OperationType, PropertyAmenity, PropertyCondition, PropertyService } from "./property";
+import type { StatisticsPeriod } from "../lib/statistics";
 import type { PublisherPropertyDto, PropertyHistoryEntry } from "./publisher-property";
 export interface Pagination { page: number; limit: number; total: number; totalPages: number; }
 export interface AdminUser { id: string; firstName: string; lastName: string; email: string; phone: string | null; role: "interested" | "publisher"; accountStatus: "active" | "disabled"; createdAt: string; }
@@ -30,4 +31,27 @@ export interface AdminPropertyUpdate {
   amenityCodes?: PropertyAmenity[];
 }
 export type { PropertyHistoryEntry };
-export interface AdminMetrics { registeredUsers: number; publishers: number; activeProperties: number; pausedProperties: number; totalViews: number; totalConsultations: number; }
+
+export type AdminStatisticsPeriod = StatisticsPeriod;
+
+export interface AdminPendingRequestsCut {
+  daysAgo: number;
+  pending: number;
+  delayed: number;
+}
+
+export interface AdminCityConsultations {
+  cityId: string;
+  city: string;
+  province: string;
+  viewed: number;
+  consulted: number;
+  rate: number;
+}
+
+export interface AdminStatistics {
+  pendingRequests: AdminPendingRequestsCut[];
+  publisherActivation: { evaluated: number; published: number; rate: number | null; change: number | null };
+  consultations: { viewed: number; consulted: number; rate: number | null; change: number | null };
+  cities: AdminCityConsultations[];
+}

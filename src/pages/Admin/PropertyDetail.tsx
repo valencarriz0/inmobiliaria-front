@@ -20,6 +20,7 @@ import "../Publisher/HomePublisher.css";
 import "./AdminDashboard.css";
 
 type AdminAction = "pause" | "reactivate" | "delete";
+const publicationsTab = "/admin?tab=publications";
 
 function propertyLocation(property: AdminProperty) {
   return [property.city?.name, property.province?.name].filter(Boolean).join(", ") || "Ubicación no informada";
@@ -77,7 +78,7 @@ export default function AdminPropertyDetail() {
         : action === "reactivate"
           ? await adminService.reactivateProperty(property.id)
           : await adminService.deleteProperty(property.id);
-      if (action === "delete") navigate("/admin");
+      if (action === "delete") navigate(publicationsTab);
       else setProperty(result.property);
       setAction(null);
     } catch (reason) {
@@ -99,7 +100,7 @@ export default function AdminPropertyDetail() {
 
   return <div className="min-h-screen bg-background">
     <HeaderUser />
-    <BotonVolver to="/admin" />
+    <BotonVolver to={publicationsTab} />
     <main className="page-content grid grid-cols-1 gap-8 lg:grid-cols-3">
       <div className="min-w-0 space-y-6 lg:col-span-2">
         <div>

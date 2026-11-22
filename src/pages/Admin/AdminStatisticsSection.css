@@ -1,0 +1,183 @@
+.admin-pending-chart-axes {
+  display: grid;
+  grid-template-columns: 3em minmax(0, 1fr);
+  height: var(--statistics-chart-height);
+  margin: 12px 0 22px;
+  padding-right: 3.5em;
+}
+
+.admin-pending-chart-counts,
+.admin-pending-chart-plot {
+  position: relative;
+}
+
+.admin-pending-chart-counts span {
+  position: absolute;
+  right: 0.7em;
+  transform: translateY(-50%);
+  white-space: nowrap;
+}
+
+.admin-pending-chart-date {
+  position: absolute;
+  top: calc(100% + 7px);
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+.admin-pending-chart-lines {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.admin-pending-chart-lines line {
+  stroke: var(--statistics-divider);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.admin-pending-chart-lines polyline {
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+
+.admin-pending-chart .is-pending { color: var(--statistics-bar-fill); }
+.admin-pending-chart .is-delayed { color: #b87419; }
+
+.admin-pending-chart-dot {
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.admin-pending-chart-latest {
+  position: absolute;
+  left: calc(100% + 9px);
+  transform: translateY(-50%);
+  font-size: 13px;
+  line-height: 1;
+}
+
+.admin-pending-chart-latest.is-pending[data-close] { transform: translateY(-105%); }
+.admin-pending-chart-latest.is-delayed { color: #975810; }
+.admin-pending-chart-latest.is-delayed[data-close] { transform: translateY(5%); }
+
+.admin-pending-chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 24px;
+}
+
+.admin-pending-chart-legend li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.admin-pending-chart-legend li > span {
+  position: relative;
+  width: 26px;
+  height: 2px;
+  background: currentColor;
+}
+
+.admin-pending-chart-legend li > span::after {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 7px;
+  height: 7px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: currentColor;
+  content: "";
+}
+
+.admin-statistics-indicators {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+}
+
+.admin-statistics-indicator {
+  border: 1px solid var(--statistics-divider);
+}
+
+.admin-statistics-indicator p {
+  margin-top: 4px;
+  color: var(--statistics-muted);
+  font-size: 12px;
+}
+
+.admin-statistics-request-link[data-slot="button"] {
+  height: auto;
+  margin-top: 7px;
+  padding: 0;
+  font-size: 12px;
+}
+
+.admin-statistics-cities { margin-top: 14px; }
+
+.admin-statistics-table-scroll { overflow-x: auto; }
+
+.admin-statistics-cities table {
+  width: 100%;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-statistics-cities th,
+.admin-statistics-cities td {
+  border-bottom: 1px solid var(--statistics-divider);
+  padding: 7px 4px;
+  text-align: start;
+}
+
+.admin-statistics-cities :is(th, td):nth-child(2),
+.admin-statistics-cities :is(th, td):nth-child(3) {
+  padding-inline: 10px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.admin-statistics-cities :is(th, td):nth-child(4) { width: 34%; }
+.admin-statistics-cities tbody th { font-weight: 500; }
+
+.admin-statistics-city-rate {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.admin-statistics-city-rate strong { min-width: 3.25em; }
+
+.admin-statistics-city-bar {
+  width: min(100%, 310px);
+}
+
+.admin-statistics-empty { color: var(--statistics-muted); }
+.admin-statistics-chart-skeleton { height: var(--statistics-chart-height); }
+
+@media (max-width: 500px) {
+  .admin-pending-chart-date:nth-child(2):not([data-last]),
+  .admin-pending-chart-date:nth-child(4):not([data-last]) {
+    display: none;
+  }
+
+  .admin-statistics-cities :is(th, td):nth-child(2),
+  .admin-statistics-cities :is(th, td):nth-child(3) {
+    padding-inline: 4px;
+    white-space: normal;
+  }
+}

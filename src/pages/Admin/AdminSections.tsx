@@ -10,8 +10,6 @@ import { Label } from "../../components/ui/label";
 import { adminService } from "../../services/adminService";
 import type { AdminUser } from "../../types/admin";
 
-export { AdminMetricsSection } from "./AdminMetricCards";
-
 const errorMessage = (error: unknown) => error instanceof Error ? error.message : "No se pudo completar la operación.";
 const roleLabels: Record<AdminUser["role"], string> = { interested: "Interesado", publisher: "Publicador" };
 const dateFormat = new Intl.DateTimeFormat("es-AR", { day: "2-digit", month: "short", year: "numeric" });

@@ -1182,17 +1182,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.publisher-stats-error {
-  display: flex;
-  min-height: 240px;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  color: #777d74;
-  text-align: center;
-}
-
 @media (max-width: 900px) {
   .publisher-general-stat-cards {
     grid-template-columns: repeat(2, minmax(0, 1fr));

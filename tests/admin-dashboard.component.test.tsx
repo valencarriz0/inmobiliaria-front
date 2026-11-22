@@ -1,13 +1,11 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { AdminMetricsSection } from "../src/pages/Admin/AdminMetricCards";
 import AdminDashboard from "../src/pages/Admin/Dashboard";
 import AdminPropertyDetail from "../src/pages/Admin/PropertyDetail";
-import { ADMIN_PROPERTY_STATUS_CHANGED } from "../src/lib/admin-property-events";
 
-const metricsMock = vi.hoisted(() => vi.fn());
+const statisticsMock = vi.hoisted(() => vi.fn());
 const propertyMock = vi.hoisted(() => vi.fn());
 const pauseMock = vi.hoisted(() => vi.fn());
 const propertiesMock = vi.hoisted(() => vi.fn());
@@ -15,7 +13,7 @@ const usersMock = vi.hoisted(() => vi.fn());
 const applicationsMock = vi.hoisted(() => vi.fn());
 
 vi.mock("../src/services/adminService", () => ({ adminService: {
-  metrics: metricsMock,
+  statistics: statisticsMock,
   properties: propertiesMock,
   users: usersMock,
   property: propertyMock,
@@ -48,7 +46,6 @@ describe("diseño del panel administrador", () => {
   afterEach(() => vi.resetAllMocks());
 
   it("integra publicaciones, usuarios y solicitudes como tabs con acceso directo", async () => {
-    metricsMock.mockResolvedValue({ registeredUsers: 10, publishers: 2, activeProperties: 5, pausedProperties: 1, totalViews: 90, totalConsultations: 7 });
     propertiesMock.mockResolvedValue({ properties: [], pagination: { total: 0 } });
     usersMock.mockResolvedValue({ users: [{ id: "u1", firstName: "Ana", lastName: "Pérez", email: "ana@example.com", phone: "2215551212", role: "interested", accountStatus: "active", createdAt: "2026-01-10T12:00:00Z" }], pagination: { total: 1 } });
     applicationsMock.mockResolvedValue({ applications: [{ id: "a1", userId: "u1", publisherType: "individual", taxId: "20123456789", agencyName: null, phone: "2215551212", status: "pending", reviewedAt: null, reviewedBy: null, rejectionReason: null, createdAt: "2026-02-10T12:00:00Z", updatedAt: "2026-02-10T12:00:00Z", applicant: { id: "u1", firstName: "Ana", lastName: "Pérez", email: "ana@example.com", phone: "2215551212", role: "interested", accountStatus: "active" } }] });
@@ -59,6 +56,7 @@ describe("diseño del panel administrador", () => {
     expect(await screen.findByRole("heading", { name: "Gestión de cuentas" })).toBeTruthy();
     expect(screen.getByText("Ana Pérez").closest(".admin-user-card")).toBeTruthy();
     expect(propertiesMock).not.toHaveBeenCalled();
+    expect(statisticsMock).not.toHaveBeenCalled();
 
     await user.click(screen.getByRole("tab", { name: "Solicitudes de publicadores" }));
     expect(screen.getByRole("tab", { name: "Solicitudes de publicadores" }).getAttribute("aria-selected")).toBe("true");
@@ -71,26 +69,49 @@ describe("diseño del panel administrador", () => {
     expect(container.querySelector(".admin-publications-panel")).toBeTruthy();
   });
 
-  it("muestra las métricas con las tarjetas del panel publicador", async () => {
-    metricsMock.mockResolvedValue({ registeredUsers: 10, publishers: 2, activeProperties: 5, pausedProperties: 1, totalViews: 90, totalConsultations: 7 });
-    const { container } = render(<AdminMetricsSection />);
+  it("abre en Estadísticas, consulta el período elegido y permite ir a las solicitudes", async () => {
+    const statistics = {
+      pendingRequests: [{ daysAgo: 28, pending: 3, delayed: 1 }, { daysAgo: 0, pending: 9, delayed: 2 }],
+      publisherActivation: { evaluated: 6, published: 3, rate: 50, change: 25 },
+      consultations: { viewed: 5, consulted: 2, rate: 40, change: -10 },
+      cities: [{ cityId: "c1", city: "Rafaela", province: "Santa Fe", viewed: 5, consulted: 2, rate: 40 }],
+    };
+    statisticsMock.mockResolvedValueOnce(statistics).mockResolvedValueOnce({
+      ...statistics,
+      pendingRequests: [{ daysAgo: 6, pending: 0, delayed: 0 }, { daysAgo: 0, pending: 9, delayed: 2 }],
+      publisherActivation: { evaluated: 0, published: 0, rate: null, change: null },
+      consultations: { viewed: 0, consulted: 0, rate: null, change: null },
+      cities: [],
+    });
+    applicationsMock.mockResolvedValue({ applications: [] });
+    const user = userEvent.setup();
+    render(<MemoryRouter initialEntries={["/admin"]}><AdminDashboard /></MemoryRouter>);
 
-    expect(await screen.findByText("Usuarios registrados")).toBeTruthy();
-    expect(container.querySelectorAll(".publisher-general-metric-card")).toHaveLength(6);
-    expect(container.querySelector(".admin-metrics-grid")).toBeTruthy();
-    expect(screen.getByText("Visualizaciones totales")).toBeTruthy();
-  });
+    expect(screen.getByRole("tab", { name: "Estadísticas" }).getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByRole("heading", { name: "Estadísticas de administración" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Evolución de solicitudes pendientes" })).toBeTruthy();
+    expect(statisticsMock).toHaveBeenCalledWith(30, expect.any(AbortSignal));
+    expect(propertiesMock).not.toHaveBeenCalled();
+    expect(screen.queryByText("Usuarios registrados")).toBeNull();
+    expect(screen.getByText(/De 9 pendientes hoy/)).toBeTruthy();
+    expect(screen.getByText("3 de 6 altas evaluables")).toBeTruthy();
+    const cityTable = screen.getByRole("table", { name: "Publicaciones con consultas por ciudad" });
+    expect(within(cityTable).getByRole("row", { name: /Rafaela 5 2 40%/ })).toBeTruthy();
+    expect(screen.getByTitle("+25 p.p. respecto al período anterior").querySelector(".lucide-arrow-up-right")).toBeTruthy();
+    expect(screen.getByTitle("−10 p.p. respecto al período anterior").querySelector(".lucide-arrow-down-right")).toBeTruthy();
 
-  it("actualiza los contadores de estados sin esperar otra respuesta", async () => {
-    metricsMock.mockResolvedValueOnce({ registeredUsers: 10, publishers: 2, activeProperties: 5, pausedProperties: 1, totalViews: 90, totalConsultations: 7 });
-    metricsMock.mockImplementationOnce(() => new Promise(() => undefined));
-    render(<AdminMetricsSection />);
-    await screen.findByText("Usuarios registrados");
+    screen.getByRole("combobox", { name: "Seleccionar período" }).focus();
+    await user.keyboard("{Enter}");
+    await user.click(await screen.findByRole("option", { name: "Últimos 7 días" }));
+    expect(statisticsMock).toHaveBeenLastCalledWith(7, expect.any(AbortSignal));
+    expect(await screen.findByText("Sin altas evaluables en el período.")).toBeTruthy();
+    expect(screen.getByText("No hubo publicaciones con vistas en este período.")).toBeTruthy();
+    expect(screen.queryByText("Rafaela")).toBeNull();
+    expect(screen.getByText(/De 9 pendientes hoy/)).toBeTruthy();
 
-    window.dispatchEvent(new CustomEvent(ADMIN_PROPERTY_STATUS_CHANGED, { detail: { before: "active", after: "paused" } }));
-
-    await waitFor(() => expect(screen.getByText("Publicaciones activas").closest("article")?.textContent).toContain("4"));
-    expect(screen.getByText("Publicaciones pausadas").closest("article")?.textContent).toContain("2");
+    await user.click(screen.getByRole("link", { name: "Ver solicitudes" }));
+    expect(await screen.findByRole("heading", { name: "Revisión de solicitudes" })).toBeTruthy();
+    expect(applicationsMock).toHaveBeenCalledWith("pending");
   });
 
   it("muestra el detalle con galería, estado y acciones administrativas", async () => {

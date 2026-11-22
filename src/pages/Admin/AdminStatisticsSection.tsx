@@ -1,0 +1,117 @@
+import { useEffect, useState } from "react";
+import { ArrowRight, Clock3, MessageCircle, UserRoundPlus } from "lucide-react";
+import { Link } from "react-router-dom";
+import {
+  StatisticsBar, StatisticsError, StatisticsHeader, StatisticsMetricCard, StatisticsPanel, StatisticsPanelHeading,
+} from "../../components/statistics/StatisticsComponents";
+import { Button } from "../../components/ui/button";
+import { Skeleton, SkeletonStatus } from "../../components/ui/skeleton";
+import { compareRateChange, formatMetricRate, type StatisticsPeriod } from "../../lib/statistics";
+import { adminService } from "../../services/adminService";
+import type { AdminCityConsultations, AdminStatistics } from "../../types/admin";
+import { AdminPendingRequestsChart } from "./AdminPendingRequestsChart";
+import "./AdminStatisticsSection.css";
+
+const number = new Intl.NumberFormat("es-AR");
+
+function formatRate(rate: number | null) {
+  return rate === null ? "Sin datos" : `${formatMetricRate(rate)}%`;
+}
+
+function CityConsultations({ cities }: { cities: AdminCityConsultations[] }) {
+  const cityNameCounts = new Map<string, number>();
+  for (const { city } of cities) cityNameCounts.set(city, (cityNameCounts.get(city) ?? 0) + 1);
+
+  return <StatisticsPanel className="admin-statistics-cities" aria-labelledby="admin-statistics-cities-title">
+    <StatisticsPanelHeading title="Publicaciones con consultas por ciudad" titleId="admin-statistics-cities-title" />
+    <div className="admin-statistics-table-scroll">
+      <table aria-labelledby="admin-statistics-cities-title">
+        <thead><tr>
+          <th scope="col">Ciudad</th>
+          <th scope="col">Con vistas</th>
+          <th scope="col">Con consultas</th>
+          <th scope="col">% con consultas</th>
+        </tr></thead>
+        <tbody>
+          {cities.length === 0 && <tr><td colSpan={4} className="admin-statistics-empty">No hubo publicaciones con vistas en este período.</td></tr>}
+          {cities.map(({ cityId, city, province, viewed, consulted, rate }) => <tr key={cityId}>
+            <th scope="row">{cityNameCounts.get(city) === 1 ? city : `${city}, ${province}`}</th>
+            <td>{number.format(viewed)}</td>
+            <td>{number.format(consulted)}</td>
+            <td><div className="admin-statistics-city-rate">
+              <strong>{formatRate(rate)}</strong>
+              <StatisticsBar value={rate} className="admin-statistics-city-bar" />
+            </div></td>
+          </tr>)}
+        </tbody>
+      </table>
+    </div>
+  </StatisticsPanel>;
+}
+
+function StatisticsContent({ statistics }: { statistics: AdminStatistics }) {
+  const current = statistics.pendingRequests.at(-1);
+  const { publisherActivation, consultations, cities } = statistics;
+
+  return <>
+    <div className="statistics-grid">
+      <AdminPendingRequestsChart cuts={statistics.pendingRequests} />
+      <div className="admin-statistics-indicators">
+        <StatisticsMetricCard heading="h2" className="admin-statistics-indicator" icon={Clock3}
+          title="Solicitudes demoradas" value={current ? number.format(current.delayed) : "Sin datos"}>
+          <p>Más de 48 h sin revisión{current && <> · De {number.format(current.pending)} {current.pending === 1 ? "pendiente hoy" : "pendientes hoy"}</>}</p>
+          <Button asChild variant="link" size="sm" className="admin-statistics-request-link">
+            <Link to="/admin?tab=applications">Ver solicitudes <ArrowRight aria-hidden="true" /></Link>
+          </Button>
+        </StatisticsMetricCard>
+        <StatisticsMetricCard heading="h2" className="admin-statistics-indicator" icon={UserRoundPlus} title="Altas que publican en 14 días"
+          value={formatRate(publisherActivation.rate)} comparison={publisherActivation.rate === null ? undefined : compareRateChange(publisherActivation.change)}>
+          <p title="Se mide desde el alta del perfil publicador.">{publisherActivation.evaluated === 0
+            ? "Sin altas evaluables en el período."
+            : `${number.format(publisherActivation.published)} de ${number.format(publisherActivation.evaluated)} ${publisherActivation.evaluated === 1 ? "alta evaluable" : "altas evaluables"}`}</p>
+        </StatisticsMetricCard>
+        <StatisticsMetricCard heading="h2" className="admin-statistics-indicator" icon={MessageCircle} title="Publicaciones con consultas"
+          value={formatRate(consultations.rate)} comparison={consultations.rate === null ? undefined : compareRateChange(consultations.change)}>
+          <p>{consultations.viewed === 0
+            ? "Sin publicaciones con vistas en el período."
+            : `${number.format(consultations.consulted)} de ${number.format(consultations.viewed)} ${consultations.viewed === 1 ? "publicación con vistas" : "publicaciones con vistas"}`}</p>
+        </StatisticsMetricCard>
+      </div>
+    </div>
+    <CityConsultations cities={cities} />
+  </>;
+}
+
+export function AdminStatisticsSection() {
+  const [period, setPeriod] = useState<StatisticsPeriod>(30);
+  const [attempt, setAttempt] = useState(0);
+  const [result, setResult] = useState<{ data: AdminStatistics } | { error: string }>();
+
+  useEffect(() => {
+    const request = new AbortController();
+    const { signal } = request;
+    void adminService.statistics(period, signal)
+      .then((data) => { if (!signal.aborted) setResult({ data }); })
+      .catch((reason: unknown) => {
+        if (!signal.aborted) setResult({ error: reason instanceof Error ? reason.message : "No se pudieron cargar las estadísticas." });
+      });
+    return () => request.abort();
+  }, [period, attempt]);
+
+  return <section className="statistics-dashboard" aria-labelledby="admin-statistics-title">
+    <StatisticsHeader title="Estadísticas de administración" titleId="admin-statistics-title" period={period}
+      onPeriodChange={(value) => { setResult(undefined); setPeriod(value); }} />
+    {!result ? <SkeletonStatus label="Cargando estadísticas...">
+      <div className="statistics-grid">
+        <StatisticsPanel as="div" className="space-y-4">
+          <Skeleton className="h-6 w-3/5" />
+          <Skeleton className="admin-statistics-chart-skeleton" />
+        </StatisticsPanel>
+        <div className="admin-statistics-indicators"><Skeleton className="h-28" /><Skeleton className="h-28" /><Skeleton className="h-28" /></div>
+      </div>
+      <Skeleton className="admin-statistics-cities h-36" />
+    </SkeletonStatus> : "error" in result ? (
+      <StatisticsError message={result.error} onRetry={() => { setResult(undefined); setAttempt((previous) => previous + 1); }} />
+    ) : <StatisticsContent statistics={result.data} />}
+  </section>;
+}

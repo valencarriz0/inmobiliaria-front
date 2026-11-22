@@ -1,6 +1,6 @@
 import { apiRequest } from "./api.ts";
 import { getAuthToken } from "./authStorage.ts";
-import type { AdminMetrics, AdminProperty, AdminPropertyUpdate, AdminUser, Pagination, PropertyHistoryEntry } from "../types/admin.ts";
+import type { AdminProperty, AdminPropertyUpdate, AdminStatistics, AdminStatisticsPeriod, AdminUser, Pagination, PropertyHistoryEntry } from "../types/admin.ts";
 
 const options = () => ({ token: getAuthToken() });
 function query(values: Record<string, string | undefined>) {
@@ -21,5 +21,8 @@ export const adminService = {
   pauseProperty: (id: string) => apiRequest<{ property: AdminProperty }>(`/admin/properties/${id}/pause`, { ...options(), method: "PATCH" }),
   reactivateProperty: (id: string) => apiRequest<{ property: AdminProperty }>(`/admin/properties/${id}/reactivate`, { ...options(), method: "PATCH" }),
   deleteProperty: (id: string) => apiRequest<{ property: AdminProperty }>(`/admin/properties/${id}`, { ...options(), method: "DELETE" }),
-  metrics: () => apiRequest<AdminMetrics>("/admin/metrics", options()),
+  statistics: (period: AdminStatisticsPeriod, signal?: AbortSignal) => apiRequest<AdminStatistics>(
+    `/admin/metrics/statistics${query({ period: String(period) })}`,
+    { ...options(), signal },
+  ),
 };

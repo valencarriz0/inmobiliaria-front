@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
-import { ArrowDownRight, ArrowUpRight, CalendarDays, Eye, Heart, Info, MessageCircle, Minus, Percent } from "lucide-react";
-import { Button } from "../../components/ui/button";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../../components/ui/select";
+import { Eye, Heart, Info, MessageCircle, Percent } from "lucide-react";
+import {
+  StatisticsBar, StatisticsError, StatisticsHeader, StatisticsMetricCard, StatisticsPanel, StatisticsPanelHeading, StatisticsTrend,
+} from "../../components/statistics/StatisticsComponents";
 import { Skeleton, SkeletonStatus } from "../../components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../../components/ui/tabs";
-import { compareCount, compareRate, consultationRate, formatMetricRate } from "../../lib/publisher-statistics";
+import { consultationRate } from "../../lib/publisher-statistics";
+import { compareCount, compareRate, formatMetricRate } from "../../lib/statistics";
 import { getPublisherMetrics, type PublisherMetrics, type PublisherMetricsPeriod } from "../../services/publisherMetricsService";
 import PublisherActivityChart from "./PublisherActivityChart";
 import "./GeneralStatisticsTab.css";
@@ -37,41 +39,22 @@ export default function GeneralStatisticsTab() {
   }, [period, retry]);
 
   return (
-    <section className="publisher-general-stats" aria-labelledby="publisher-general-stats-title">
-      <div className="publisher-panel-heading">
-        <div>
-          <h1 id="publisher-general-stats-title">Estadísticas generales</h1>
-          <p>Actividad e interés que generan tus publicaciones.</p>
-        </div>
-        <div className="publisher-period-control">
-          <label htmlFor="publisher-stats-period">Período</label>
-          <Select value={String(period)} onValueChange={(value) => {
-            setLoading(true);
-            setError("");
-            setPeriod(Number(value) as PublisherMetricsPeriod);
-          }}>
-            <SelectTrigger id="publisher-stats-period" aria-label="Seleccionar período">
-              <CalendarDays aria-hidden="true" />
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="7">Últimos 7 días</SelectItem>
-              <SelectItem value="30">Últimos 30 días</SelectItem>
-              <SelectItem value="90">Últimos 90 días</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
-      </div>
+    <section className="statistics-dashboard" aria-labelledby="publisher-general-stats-title">
+      <StatisticsHeader title="Estadísticas generales" titleId="publisher-general-stats-title"
+        description="Actividad e interés que generan tus publicaciones." period={period}
+        onPeriodChange={(value) => {
+          setLoading(true);
+          setError("");
+          setPeriod(value);
+        }}
+      />
 
       {loading ? <DashboardSkeleton /> : error ? (
-        <div className="publisher-stats-error" role="alert">
-          <p>{error}</p>
-          <Button variant="outline" onClick={() => {
-            setLoading(true);
-            setError("");
-            setRetry((value) => value + 1);
-          }}>Reintentar</Button>
-        </div>
+        <StatisticsError message={error} onRetry={() => {
+          setLoading(true);
+          setError("");
+          setRetry((value) => value + 1);
+        }} />
       ) : data && (
         <StatisticsDashboard data={data} period={period} metric={metric} onMetricChange={setMetric} />
       )}
@@ -97,14 +80,11 @@ function StatisticsDashboard({ data, period, metric, onMetricChange }: {
 
   return (
     <>
-      <div className="publisher-stats-grid">
-        <section className="publisher-panel publisher-stats-module" aria-labelledby="publisher-activity-title">
+      <div className="statistics-grid">
+        <StatisticsPanel aria-labelledby="publisher-activity-title">
           <Tabs value={metric} onValueChange={onMetricChange}>
-            <header className="publisher-stats-module-heading publisher-stats-activity-heading">
-              <div>
-                <h2 id="publisher-activity-title">Actividad de tus publicaciones</h2>
-                <p>{dateRange}</p>
-              </div>
+            <StatisticsPanelHeading title="Actividad de tus publicaciones" titleId="publisher-activity-title"
+              className="publisher-stats-activity-heading" description={dateRange}>
               <TabsList className="publisher-stats-switch" aria-label="Métrica de actividad">
                 {activityMetrics.map(({ key, title, icon: Icon }) => (
                   <TabsTrigger key={key} value={key}>
@@ -112,14 +92,14 @@ function StatisticsDashboard({ data, period, metric, onMetricChange }: {
                   </TabsTrigger>
                 ))}
               </TabsList>
-            </header>
+            </StatisticsPanelHeading>
             {activityMetrics.map(({ key, label }) => (
               <TabsContent key={key} value={key}>
                 <div className="publisher-stats-total">
                   <strong>{numberFormat.format(counts[key])}</strong>
                   <div>
                     <p>{label}</p>
-                    <Trend comparison={compareCount(counts[key], previousPeriod[key])} />
+                    <StatisticsTrend comparison={compareCount(counts[key], previousPeriod[key])} />
                   </div>
                 </div>
                 <PublisherActivityChart
@@ -130,13 +110,11 @@ function StatisticsDashboard({ data, period, metric, onMetricChange }: {
               </TabsContent>
             ))}
           </Tabs>
-        </section>
+        </StatisticsPanel>
 
-        <section className="publisher-panel publisher-stats-module" aria-labelledby="publisher-interest-title">
-          <header className="publisher-stats-module-heading">
-            <h2 id="publisher-interest-title">Del interés al contacto</h2>
-            <p>Comparación con los {period} días anteriores.</p>
-          </header>
+        <StatisticsPanel aria-labelledby="publisher-interest-title">
+          <StatisticsPanelHeading title="Del interés al contacto" titleId="publisher-interest-title"
+            description={`Comparación con los ${period} días anteriores.`} />
 
           <div className="publisher-stats-counts">
             <CountComparison label="Consultas recibidas" icon={MessageCircle} current={totalConsultations} previous={previousPeriod.consultations} />
@@ -147,7 +125,7 @@ function StatisticsDashboard({ data, period, metric, onMetricChange }: {
             <h3 id="publisher-rate-title">Tasa de consulta <Percent size={16} aria-hidden="true" /></h3>
             <div className="publisher-stats-rate-value">
               <strong>{currentRate === null ? "Sin datos" : formatRate(currentRate)}</strong>
-              {currentRate !== null && <Trend comparison={compareRate(currentRate, previousRate ?? 0, previousRate !== null)} />}
+              {currentRate !== null && <StatisticsTrend comparison={compareRate(currentRate, previousRate ?? 0, previousRate !== null)} />}
             </div>
             <PeriodComparison current={currentRate} previous={previousRate} format={formatRate} />
             <p className="publisher-stats-rate-base">
@@ -160,7 +138,7 @@ function StatisticsDashboard({ data, period, metric, onMetricChange }: {
               </span>
             </p>
           </section>
-        </section>
+        </StatisticsPanel>
       </div>
       <p className="publisher-rate-note"><Info size={14} aria-hidden="true" /> La tasa de consulta se calcula sobre eventos de vista y puede incluir varias vistas de una misma persona.</p>
     </>
@@ -175,17 +153,6 @@ function formatRate(value: number) {
   return `${formatMetricRate(value)}%`;
 }
 
-function Trend({ comparison }: { comparison: ReturnType<typeof compareCount> | ReturnType<typeof compareRate> }) {
-  const Icon = comparison.direction === "up" ? ArrowUpRight : comparison.direction === "down" ? ArrowDownRight : Minus;
-  const [value, context] = comparison.label.split(" respecto al período anterior");
-  return (
-    <span className={`publisher-stats-trend is-${comparison.direction}`} title={comparison.label}>
-      <Icon size={13} aria-hidden="true" /> {value}
-      {context !== undefined && <span className="sr-only"> respecto al período anterior</span>}
-    </span>
-  );
-}
-
 function CountComparison({ label, icon: Icon, current, previous }: {
   label: string;
   icon: typeof Eye;
@@ -193,12 +160,9 @@ function CountComparison({ label, icon: Icon, current, previous }: {
   previous: number;
 }) {
   return (
-    <section className="publisher-stats-count">
-      <h3>{label} <Icon size={16} aria-hidden="true" /></h3>
-      <strong className="publisher-stats-count-value">{numberFormat.format(current)}</strong>
-      <Trend comparison={compareCount(current, previous)} />
+    <StatisticsMetricCard title={label} icon={Icon} value={numberFormat.format(current)} comparison={compareCount(current, previous)}>
       <PeriodComparison current={current} previous={previous} format={(value) => numberFormat.format(value)} />
-    </section>
+    </StatisticsMetricCard>
   );
 }
 
@@ -211,15 +175,12 @@ function PeriodComparison({ current, previous, format }: {
   return (
     <dl className="publisher-stats-comparison">
       {([["Actual", current], ["Anterior", previous]] as const).map(([label, value], index) => (
-        <div key={label} className={index === 1 ? "is-previous" : undefined}>
+        <div key={label}>
           <dt>{label}</dt>
           <dd>
             {value === null ? "Sin vistas" : format(value)}
-            <span className="publisher-stats-comparison-track" aria-hidden="true">
-              {value !== null && (
-                <span data-zero={value === 0 ? "" : undefined} style={value > 0 ? { width: `${value / scale * 100}%` } : undefined} />
-              )}
-            </span>
+            <StatisticsBar value={value === null ? null : value / scale * 100}
+              previous={index === 1} className="publisher-stats-comparison-track" />
           </dd>
         </div>
       ))}
@@ -229,21 +190,21 @@ function PeriodComparison({ current, previous, format }: {
 
 function DashboardSkeleton() {
   return (
-    <SkeletonStatus label="Cargando estadísticas..." className="publisher-stats-grid">
-      <div className="publisher-panel publisher-stats-module space-y-4">
+    <SkeletonStatus label="Cargando estadísticas..." className="statistics-grid">
+      <StatisticsPanel as="div" className="space-y-4">
         <Skeleton className="h-6 w-3/5" />
         <Skeleton className="h-10 w-1/2" />
         <Skeleton className="h-12 w-2/5" />
         <Skeleton className="h-60 w-full" />
-      </div>
-      <div className="publisher-panel publisher-stats-module space-y-4">
+      </StatisticsPanel>
+      <StatisticsPanel as="div" className="space-y-4">
         <Skeleton className="h-6 w-3/5" />
         <div className="publisher-stats-counts">
           <Skeleton className="h-40" />
           <Skeleton className="h-40" />
         </div>
         <Skeleton className="h-36 w-full" />
-      </div>
+      </StatisticsPanel>
     </SkeletonStatus>
   );
 }

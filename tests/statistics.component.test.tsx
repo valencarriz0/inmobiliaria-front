@@ -1,25 +1,10 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { Children, isValidElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import GeneralStatisticsTab from "../src/pages/Publisher/GeneralStatisticsTab";
 
 const metricsMock = vi.hoisted(() => vi.fn());
 vi.mock("../src/services/publisherMetricsService", () => ({ getPublisherMetrics: metricsMock }));
-vi.mock("../src/components/ui/select", () => {
-  const SelectTrigger = () => null;
-  const SelectContent = () => null;
-  const SelectItem = ({ value, children }: { value: string; children: React.ReactNode }) => <option value={value}>{children}</option>;
-  const Select = ({ value, onValueChange, children }: { value: string; onValueChange: (value: string) => void; children: React.ReactNode }) => {
-    const elements = Children.toArray(children).filter(isValidElement);
-    const trigger = elements.find((element) => element.type === SelectTrigger);
-    const content = elements.find((element) => element.type === SelectContent);
-    const label = trigger?.props["aria-label"] ?? "select";
-    const items = content ? Children.toArray(content.props.children) : [];
-    return <select aria-label={label} value={value} onChange={(event) => onValueChange(event.target.value)}>{items}</select>;
-  };
-  return { Select, SelectTrigger, SelectContent, SelectItem, SelectValue: () => null };
-});
 
 describe("Statistics", () => {
   afterEach(() => vi.resetAllMocks());
@@ -77,7 +62,9 @@ describe("Statistics", () => {
     render(<GeneralStatisticsTab />);
 
     await screen.findByRole("img", { name: "Distribución diaria de vistas" });
-    await user.selectOptions(screen.getByRole("combobox", { name: "Seleccionar período" }), "7");
+    screen.getByRole("combobox", { name: "Seleccionar período" }).focus();
+    await user.keyboard("{Enter}");
+    await user.click(await screen.findByRole("option", { name: "Últimos 7 días" }));
 
     await waitFor(() => expect(metricsMock).toHaveBeenLastCalledWith(7));
   });

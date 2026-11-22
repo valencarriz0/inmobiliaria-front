@@ -8,3 +8,7 @@ Object.defineProperty(window, "matchMedia", {
   writable: true,
   value: () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined }),
 });
+Object.defineProperty(HTMLElement.prototype, "scrollIntoView", {
+  configurable: true,
+  value: () => undefined,
+});

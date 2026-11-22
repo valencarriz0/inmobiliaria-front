@@ -1,8 +1,7 @@
+import { compareCount, compareRate } from "../src/lib/statistics.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  compareCount,
-  compareRate,
   consultationRate,
   sortPropertyMetrics,
 } from "../src/lib/publisher-statistics.ts";

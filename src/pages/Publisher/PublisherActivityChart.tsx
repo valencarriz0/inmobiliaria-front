@@ -62,7 +62,7 @@ export default function PublisherActivityChart({ activity, metric, previousTotal
         tabIndex={maximum > 0 ? 0 : undefined}
         onKeyDown={maximum > 0 ? moveSelection : undefined}
       >
-        <div className="publisher-daily-figure" role="img" aria-label={figureLabel}>
+        <div className="statistics-chart-labels publisher-daily-figure" role="img" aria-label={figureLabel}>
           <div className="publisher-daily-y" aria-hidden="true">
             {[scale, step, 0].map((tick) => <span key={tick}>{axisNumbers.format(tick)}</span>)}
           </div>
@@ -106,7 +106,7 @@ export default function PublisherActivityChart({ activity, metric, previousTotal
             ))}
           </div>
         </div>
-        <div className="publisher-daily-caption">
+        <div className="statistics-chart-caption publisher-daily-caption">
           <span aria-live="polite" className="publisher-daily-day">
             {selectedDay
               ? `${formatDay(selectedDay.date)} · ${numbers.format(selectedDay[metric])} ${selectedDay[metric] === 1 ? singular : label}`

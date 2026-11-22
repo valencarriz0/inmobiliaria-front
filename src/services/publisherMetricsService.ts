@@ -1,5 +1,6 @@
 import { apiRequest } from "./api.ts";
 import { getAuthToken } from "./authStorage.ts";
+import type { StatisticsPeriod } from "../lib/statistics.ts";
 
 export interface PublisherMetricsSummary {
   activeProperties: number;
@@ -43,7 +44,7 @@ export interface PublisherMetrics {
   activity: PublisherActivityDay[];
 }
 
-export type PublisherMetricsPeriod = 7 | 30 | 90;
+export type PublisherMetricsPeriod = StatisticsPeriod;
 
 export const getPublisherMetrics = (period?: PublisherMetricsPeriod) => {
   const query = period ? `?period=${period}` : "";

@@ -218,7 +218,7 @@ export default function PublisherDashboard() {
 
   return (
     <div className="publisher-dashboard-page">
-      <HeaderUser />
+      <HeaderUser hidePublish={activeTab === "listings"} />
       <main className="page-content publisher-dashboard">
         {(error || metricsError || actionError) && <p className="publisher-inline-error" role="alert">{actionError || error || "No se pudieron cargar las métricas. Podés volver a intentarlo desde Estadísticas."}</p>}
 

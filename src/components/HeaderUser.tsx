@@ -32,7 +32,7 @@ const activityLinks = [
   { label: "Propiedades vistas", to: "/view-history", icon: Eye },
 ];
 
-export default function HeaderUser() {
+export default function HeaderUser({ hidePublish = false }: { hidePublish?: boolean }) {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const { pathname } = useLocation();
@@ -74,7 +74,7 @@ export default function HeaderUser() {
         </nav>
 
         <div className="user-header-actions">
-          {hasInterestedFeatures && (
+          {hasInterestedFeatures && !hidePublish && (
             <HeaderPublishLink to={user.role === "publisher" ? "/newProperty" : "/become-publisher"} />
           )}
 

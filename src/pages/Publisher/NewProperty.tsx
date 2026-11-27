@@ -9,7 +9,7 @@ export default function NewProperty() {
 
   return (
     <div className="min-h-screen bg-background">
-      <HeaderUser />
+      <HeaderUser hidePublish />
       <BotonVolver to="/dashboard" />
       <main className="page-content space-y-6">
         <div className="space-y-2">

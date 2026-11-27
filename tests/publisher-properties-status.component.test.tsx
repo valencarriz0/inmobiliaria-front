@@ -1,14 +1,17 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Link, MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { usePublisherProperties } from "../src/hooks/use-publisher-properties";
 import { publicationListPath } from "../src/lib/publication-search";
 import PublisherDashboard from "../src/pages/Publisher/HomePublisher";
+import NewProperty from "../src/pages/Publisher/NewProperty";
 
 const listMock = vi.hoisted(() => vi.fn());
 vi.mock("../src/services/publisherPropertyService", () => ({ publisherPropertyService: { list: listMock } }));
-vi.mock("../src/components/HeaderUser", () => ({ default: () => <header>Cabecera</header> }));
+vi.mock("../src/hooks/use-auth", () => ({ useAuth: () => ({ user: { role: "publisher" }, logout: vi.fn() }) }));
+vi.mock("../src/components/NotificationsMenu", () => ({ default: () => null }));
+vi.mock("../src/services/locationService", () => ({ getProvinces: async () => ({ provinces: [] }) }));
 vi.mock("../src/services/publisherMetricsService", async (importOriginal) => ({
   ...await importOriginal<typeof import("../src/services/publisherMetricsService")>(),
   getPublisherMetrics: vi.fn(async () => ({ properties: [] })),
@@ -33,6 +36,26 @@ function PropertyStatusHarness() {
 
 describe("estado de publicaciones del publicador", () => {
   afterEach(() => vi.resetAllMocks());
+
+  it("oculta Publicar en el listado y en el formulario de alta, y lo muestra en Consultas", async () => {
+    listMock.mockResolvedValue({ properties: [] });
+    const user = userEvent.setup();
+    render(<MemoryRouter initialEntries={["/dashboard?status=active"]}><Routes>
+      <Route path="/dashboard" element={<PublisherDashboard />} />
+      <Route path="/newProperty" element={<NewProperty />} />
+    </Routes></MemoryRouter>);
+
+    const header = within(screen.getByRole("banner"));
+    expect(header.queryByRole("link", { name: "Publicar", exact: true })).toBeNull();
+    await user.click(screen.getByRole("tab", { name: "Consultas" }));
+    expect(header.getByRole("link", { name: "Publicar", exact: true }).getAttribute("href")).toBe("/newProperty");
+
+    await user.click(screen.getByRole("tab", { name: "Mis publicaciones" }));
+    expect(header.queryByRole("link", { name: "Publicar", exact: true })).toBeNull();
+    await user.click(screen.getByRole("link", { name: "Nueva publicación" }));
+    expect(screen.getByRole("heading", { name: "Publicar nueva propiedad" })).toBeTruthy();
+    expect(within(screen.getByRole("banner")).queryByRole("link", { name: "Publicar", exact: true })).toBeNull();
+  });
 
   it("actualiza y quita cards en memoria sin recargar el listado", async () => {
     listMock.mockResolvedValue({ properties: [{ id: "p1", publicationStatus: "active" }] });

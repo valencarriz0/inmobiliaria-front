@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { CalendarDays, Mail, MoreVertical, Pencil, Phone, UserCheck, UserX, UsersRound } from "lucide-react";
 import { CardListSkeleton } from "../../components/LoadingSkeletons";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "../../components/ui/alert-dialog";
 import { Button } from "../../components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../../components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../../components/ui/dropdown-menu";
@@ -22,9 +23,13 @@ export function AdminUsersSection() {
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState<AdminUser | null>(null);
+  const [disabling, setDisabling] = useState<AdminUser | null>(null);
   const [error, setError] = useState("");
   const [editError, setEditError] = useState("");
+  const [disableError, setDisableError] = useState("");
   const [savingUserId, setSavingUserId] = useState<string | null>(null);
+  const menuTriggers = useRef(new Map<string, HTMLButtonElement>());
+  const disableMenuTrigger = useRef<HTMLButtonElement | undefined>(undefined);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -64,17 +69,20 @@ export function AdminUsersSection() {
     }
   };
 
-  const changeStatus = async (user: AdminUser) => {
+  const changeStatus = async (userId: string, status: AdminUser["accountStatus"]) => {
     if (savingUserId) return;
-    setSavingUserId(user.id);
-    setError("");
+    const isDisabling = status === "disabled";
+    const setStatusError = isDisabling ? setDisableError : setError;
+    setSavingUserId(userId);
+    setStatusError("");
     try {
-      const result = user.accountStatus === "active"
-        ? await adminService.disableUser(user.id)
-        : await adminService.reactivateUser(user.id);
+      const result = isDisabling
+        ? await adminService.disableUser(userId)
+        : await adminService.reactivateUser(userId);
       setUsers((items) => items.map((item) => item.id === result.user.id ? result.user : item));
+      if (isDisabling) setDisabling(null);
     } catch (reason) {
-      setError(errorMessage(reason));
+      setStatusError(errorMessage(reason));
     } finally {
       setSavingUserId(null);
     }
@@ -103,17 +111,68 @@ export function AdminUsersSection() {
           <span className={`publisher-operation-badge admin-role-badge is-${user.role}`}>{roleLabels[user.role]}</span>
           <span className={`publisher-status ${user.accountStatus === "active" ? "is-active" : "is-disabled"}`}>{user.accountStatus === "active" ? "Activo" : "Deshabilitado"}</span>
           <DropdownMenu>
-            <DropdownMenuTrigger asChild><button className="publisher-listing-menu-trigger" type="button" aria-label={`Acciones para ${user.firstName} ${user.lastName}`} disabled={savingUserId === user.id}><MoreVertical size={19} aria-hidden="true" /></button></DropdownMenuTrigger>
+            <DropdownMenuTrigger asChild>
+              <button
+                className="publisher-listing-menu-trigger"
+                type="button"
+                aria-label={`Acciones para ${user.firstName} ${user.lastName}`}
+                disabled={savingUserId === user.id}
+                ref={(button) => {
+                  if (button) menuTriggers.current.set(user.id, button);
+                  else menuTriggers.current.delete(user.id);
+                }}
+              >
+                <MoreVertical size={19} aria-hidden="true" />
+              </button>
+            </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               <DropdownMenuItem onSelect={() => openEditor(user)}><Pencil />Editar datos</DropdownMenuItem>
-              <DropdownMenuItem variant={user.accountStatus === "active" ? "destructive" : "default"} onSelect={() => void changeStatus(user)}>
-                {user.accountStatus === "active" ? <><UserX />Deshabilitar</> : <><UserCheck />Reactivar</>}
-              </DropdownMenuItem>
+              {user.accountStatus === "active" ? (
+                <DropdownMenuItem variant="destructive" className="admin-disable-user-action" onSelect={() => {
+                  disableMenuTrigger.current = menuTriggers.current.get(user.id);
+                  setDisableError("");
+                  setDisabling(user);
+                }}>
+                  <UserX aria-hidden="true" />Deshabilitar
+                </DropdownMenuItem>
+              ) : (
+                <DropdownMenuItem onSelect={() => void changeStatus(user.id, "active")}>
+                  <UserCheck aria-hidden="true" />Reactivar
+                </DropdownMenuItem>
+              )}
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
       </article>)}
     </div>}
+
+    <AlertDialog open={Boolean(disabling)} onOpenChange={(open) => { if (!open && !savingUserId) setDisabling(null); }}>
+      <AlertDialogContent onCloseAutoFocus={(event) => {
+        event.preventDefault();
+        disableMenuTrigger.current?.focus({ preventScroll: true });
+      }}>
+        <AlertDialogHeader>
+          <AlertDialogTitle>¿Deshabilitar esta cuenta?</AlertDialogTitle>
+          <AlertDialogDescription>
+            {disabling ? `${disabling.firstName} ${disabling.lastName}` : "Esta persona"} perderá el acceso a su cuenta hasta que la reactives.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <FieldError>{disableError}</FieldError>
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={Boolean(savingUserId)}>Cancelar</AlertDialogCancel>
+          <AlertDialogAction
+            className="admin-disable-user-action bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            disabled={Boolean(savingUserId)}
+            onClick={(event) => {
+              event.preventDefault();
+              if (disabling) void changeStatus(disabling.id, "disabled");
+            }}
+          >
+            {savingUserId ? "Procesando..." : "Deshabilitar"}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
 
     <Dialog open={Boolean(editing)} onOpenChange={(open) => { if (!open && !savingUserId) setEditing(null); }}>
       <DialogContent className="admin-user-dialog">

@@ -91,6 +91,14 @@
   color: #9b3f3f;
 }
 
+.admin-disable-user-action {
+  --destructive: #9b3f3f;
+}
+
+.dark .admin-disable-user-action {
+  --destructive: #f7dddd;
+}
+
 .admin-user-form {
   display: grid;
   gap: 14px;

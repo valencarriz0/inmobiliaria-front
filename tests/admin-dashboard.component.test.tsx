@@ -10,12 +10,16 @@ const propertyMock = vi.hoisted(() => vi.fn());
 const pauseMock = vi.hoisted(() => vi.fn());
 const propertiesMock = vi.hoisted(() => vi.fn());
 const usersMock = vi.hoisted(() => vi.fn());
+const disableUserMock = vi.hoisted(() => vi.fn());
+const reactivateUserMock = vi.hoisted(() => vi.fn());
 const applicationsMock = vi.hoisted(() => vi.fn());
 
 vi.mock("../src/services/adminService", () => ({ adminService: {
   statistics: statisticsMock,
   properties: propertiesMock,
   users: usersMock,
+  disableUser: disableUserMock,
+  reactivateUser: reactivateUserMock,
   property: propertyMock,
   pauseProperty: pauseMock,
   reactivateProperty: vi.fn(),
@@ -33,6 +37,11 @@ vi.mock("../src/components/PropertyGallery", () => ({ default: () => <div>Galer�
 vi.mock("../src/components/PropertyChangeHistoryDialog", () => ({ default: () => null }));
 vi.mock("../src/components/maps/PropertyMap", () => ({ default: () => <div>Mapa</div> }));
 
+const adminUser = {
+  id: "u1", firstName: "Ana", lastName: "Pérez", email: "ana@example.com", phone: "2215551212",
+  role: "interested", accountStatus: "active", createdAt: "2026-01-10T12:00:00Z",
+};
+
 const property = {
   id: "p1", title: "Departamento céntrico", description: "Amplio y luminoso",
   operationType: "sale", propertyType: "apartment", publicationStatus: "active",
@@ -47,7 +56,7 @@ describe("diseño del panel administrador", () => {
 
   it("integra publicaciones, usuarios y solicitudes como tabs con acceso directo", async () => {
     propertiesMock.mockResolvedValue({ properties: [], pagination: { total: 0 } });
-    usersMock.mockResolvedValue({ users: [{ id: "u1", firstName: "Ana", lastName: "Pérez", email: "ana@example.com", phone: "2215551212", role: "interested", accountStatus: "active", createdAt: "2026-01-10T12:00:00Z" }], pagination: { total: 1 } });
+    usersMock.mockResolvedValue({ users: [adminUser], pagination: { total: 1 } });
     applicationsMock.mockResolvedValue({ applications: [{ id: "a1", userId: "u1", publisherType: "individual", taxId: "20123456789", agencyName: null, phone: "2215551212", status: "pending", reviewedAt: null, reviewedBy: null, rejectionReason: null, createdAt: "2026-02-10T12:00:00Z", updatedAt: "2026-02-10T12:00:00Z", applicant: { id: "u1", firstName: "Ana", lastName: "Pérez", email: "ana@example.com", phone: "2215551212", role: "interested", accountStatus: "active" } }] });
     const user = userEvent.setup();
     const { container } = render(<MemoryRouter initialEntries={["/admin?tab=users"]}><AdminDashboard /></MemoryRouter>);
@@ -67,6 +76,53 @@ describe("diseño del panel administrador", () => {
     expect(screen.getByRole("tab", { name: "Publicaciones" }).getAttribute("aria-selected")).toBe("true");
     expect(await screen.findByText("No hay publicaciones que coincidan con la búsqueda.")).toBeTruthy();
     expect(container.querySelector(".admin-publications-panel")).toBeTruthy();
+  });
+
+  it("pide confirmación antes de deshabilitar una cuenta y permite reintentar si falla", async () => {
+    usersMock.mockResolvedValue({ users: [adminUser], pagination: { total: 1 } });
+    disableUserMock
+      .mockRejectedValueOnce(new Error("No se pudo deshabilitar la cuenta."))
+      .mockResolvedValueOnce({ user: { ...adminUser, accountStatus: "disabled" } });
+    reactivateUserMock.mockResolvedValue({ user: adminUser });
+    const user = userEvent.setup();
+    render(<MemoryRouter initialEntries={["/admin?tab=users"]}><AdminDashboard /></MemoryRouter>);
+
+    const menuButton = await screen.findByRole("button", { name: "Acciones para Ana Pérez" });
+    await user.click(menuButton);
+    const menu = within(screen.getByRole("menu", { name: "Acciones para Ana Pérez" }));
+    const disableItem = menu.getByRole("menuitem", { name: "Deshabilitar" });
+    expect(disableItem.getAttribute("data-variant")).toBe("destructive");
+    await user.click(disableItem);
+
+    const dialog = within(await screen.findByRole("alertdialog", { name: "¿Deshabilitar esta cuenta?" }));
+    expect(dialog.getByText(/Ana Pérez perderá el acceso/)).toBeTruthy();
+    const cancel = dialog.getByRole("button", { name: "Cancelar" });
+    expect(document.activeElement).toBe(cancel);
+    expect(disableUserMock).not.toHaveBeenCalled();
+    await user.click(cancel);
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(menuButton));
+    expect(screen.getByText("Activo")).toBeTruthy();
+    expect(disableUserMock).not.toHaveBeenCalled();
+
+    await user.keyboard("{Enter}{End}{Enter}");
+    const confirmation = within(await screen.findByRole("alertdialog"));
+    await user.click(confirmation.getByRole("button", { name: "Deshabilitar" }));
+    expect((await confirmation.findByRole("alert")).textContent).toBe("No se pudo deshabilitar la cuenta.");
+    expect(disableUserMock).toHaveBeenNthCalledWith(1, adminUser.id);
+
+    await user.click(confirmation.getByRole("button", { name: "Deshabilitar" }));
+    expect(disableUserMock).toHaveBeenNthCalledWith(2, adminUser.id);
+    expect(await screen.findByText("Deshabilitado")).toBeTruthy();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+
+    await user.click(menuButton);
+    const reactivateItem = screen.getByRole("menuitem", { name: "Reactivar" });
+    expect(reactivateItem.getAttribute("data-variant")).toBe("default");
+    await user.click(reactivateItem);
+    expect(reactivateUserMock).toHaveBeenCalledWith(adminUser.id);
+    expect(await screen.findByText("Activo")).toBeTruthy();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
   });
 
   it("abre en Estadísticas, consulta el período elegido y permite ir a las solicitudes", async () => {

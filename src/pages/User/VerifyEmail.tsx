@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import Header from "../../components/Header";
-import AuthModals from "../../components/Modals/AuthModals";
+import { LoginButton } from "../../components/Modals/AuthModals";
 import { Button } from "../../components/ui/button";
 import { useAuth } from "../../hooks/use-auth";
 import { ApiError } from "../../services/api";
@@ -10,7 +10,7 @@ import { consumePostVerificationReturn } from "../../lib/auth-flow";
 import { Skeleton, SkeletonStatus } from "../../components/ui/skeleton";
 
 export default function VerifyEmail() {
-  const [params] = useSearchParams(); const token = params.get("token"); const { verifyEmail } = useAuth(); const navigate = useNavigate(); const used = useRef(false);
+  const [params] = useSearchParams(); const token = params.get("token"); const { verifyEmail, openAuthDialog } = useAuth(); const navigate = useNavigate(); const used = useRef(false);
   const [state, setState] = useState<"loading" | "success" | "invalid" | "expired">("loading"); const [message, setMessage] = useState(""); const [email, setEmail] = useState("");
   useEffect(() => { if (!token) { setState("invalid"); return; } if (used.current) return; used.current = true; void verifyEmail(token).then(() => navigate(consumePostVerificationReturn(), { replace: true, state: { openLogin: true } }), (error) => { setState(error instanceof ApiError && error.code === "EXPIRED_VERIFICATION_TOKEN" ? "expired" : "invalid"); }); }, [token, verifyEmail, navigate]);
   const resend = async () => { try { setMessage((await resendVerification(email.trim())).message); } catch { setMessage("No se pudo reenviar el correo. Intentá nuevamente."); } };
@@ -30,7 +30,7 @@ export default function VerifyEmail() {
         ) : (
           <>
             <h1 className="text-2xl font-bold">{title}</h1>
-            {state === "success" ? <AuthModals /> : state === "expired" ? (
+            {state === "success" ? <LoginButton onClick={() => openAuthDialog("login")} /> : state === "expired" ? (
               <div className="max-w-md space-y-4">
                 <input className="w-full rounded-md border p-2" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Correo electrónico" aria-label="Correo electrónico" />
                 <Button onClick={() => void resend()}>Reenviar correo</Button>

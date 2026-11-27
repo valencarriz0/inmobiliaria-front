@@ -11,7 +11,7 @@ import Profile from "../pages/User/Profile";
 import AdminDashboard from "../pages/Admin/Dashboard";
 import AdminPropertyDetail from "../pages/Admin/PropertyDetail";
 import Header from "../components/Header";
-import AuthModals from "../components/Modals/AuthModals";
+import { LoginButton } from "../components/Modals/AuthModals";
 import { Button } from "../components/ui/button";
 import Favorites from "../pages/User/Favorites";
 import Activity from "../pages/User/Activity";
@@ -24,13 +24,14 @@ import PropertyViewHistory from "../pages/User/PropertyViewHistory";
 import { Skeleton, SkeletonStatus } from "../components/ui/skeleton";
 
 function AccessRequired() {
+  const { openAuthDialog } = useAuth();
   return <div className="min-h-screen bg-background">
     <Header page="/post" />
     <main className="page-content space-y-4">
       <h1 className="text-2xl font-bold">Iniciá sesión para continuar</h1>
       <p className="text-muted-foreground">Esta sección está disponible para usuarios autenticados.</p>
       <div className="flex flex-wrap items-center gap-3">
-        <AuthModals />
+        <LoginButton onClick={() => openAuthDialog("login")} />
         <Button asChild variant="link"><Link to="/">Volver al catálogo</Link></Button>
       </div>
     </main>

@@ -143,6 +143,9 @@ describe("diseño del panel administrador", () => {
     const user = userEvent.setup();
     render(<MemoryRouter initialEntries={["/admin"]}><AdminDashboard /></MemoryRouter>);
 
+    expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
+      "Estadísticas", "Solicitudes de publicadores", "Usuarios", "Publicaciones",
+    ]);
     expect(screen.getByRole("tab", { name: "Estadísticas" }).getAttribute("aria-selected")).toBe("true");
     expect(screen.getByRole("heading", { name: "Estadísticas de administración" })).toBeTruthy();
     expect(await screen.findByRole("heading", { name: "Evolución de solicitudes pendientes" })).toBeTruthy();

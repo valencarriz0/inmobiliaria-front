@@ -9,10 +9,10 @@ import "../Publisher/HomePublisher.css";
 import "./AdminDashboard.css";
 
 const tabs = [
-  ["publications", "Publicaciones"],
-  ["users", "Usuarios"],
-  ["applications", "Solicitudes de publicadores"],
   ["statistics", "Estadísticas"],
+  ["applications", "Solicitudes de publicadores"],
+  ["users", "Usuarios"],
+  ["publications", "Publicaciones"],
 ] as const;
 type AdminTab = (typeof tabs)[number][0];
 

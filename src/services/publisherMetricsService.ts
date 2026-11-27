@@ -1,6 +1,7 @@
 import { apiRequest } from "./api.ts";
 import { getAuthToken } from "./authStorage.ts";
 import type { StatisticsPeriod } from "../lib/statistics.ts";
+import type { PublicationActivity } from "../types/publisher-property.ts";
 
 export interface PublisherMetricsSummary {
   activeProperties: number;
@@ -15,16 +16,14 @@ export interface PublisherMetricsSummary {
   };
 }
 
-export interface PublisherPropertyMetric {
+export interface PublisherPropertyMetric extends PublicationActivity {
   propertyId: string;
   title: string;
   publicationStatus: "active" | "paused";
   city: string | null;
   province: string | null;
   image: string | null;
-  views: number;
   previousViews: number;
-  consultations: number;
   previousConsultations: number;
   favorites: number;
   previousFavorites: number;

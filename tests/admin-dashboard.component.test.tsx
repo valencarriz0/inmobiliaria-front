@@ -4,6 +4,8 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import AdminDashboard from "../src/pages/Admin/Dashboard";
 import AdminPropertyDetail from "../src/pages/Admin/PropertyDetail";
+import PropertyDetailPublisher from "../src/pages/Publisher/PropertyDetailPublisher";
+import { mapPublisherProperty } from "../src/lib/publisher-property";
 
 const statisticsMock = vi.hoisted(() => vi.fn());
 const propertyMock = vi.hoisted(() => vi.fn());
@@ -13,6 +15,8 @@ const usersMock = vi.hoisted(() => vi.fn());
 const disableUserMock = vi.hoisted(() => vi.fn());
 const reactivateUserMock = vi.hoisted(() => vi.fn());
 const applicationsMock = vi.hoisted(() => vi.fn());
+const publisherPropertyMock = vi.hoisted(() => vi.fn());
+const publisherMetricsMock = vi.hoisted(() => vi.fn());
 
 vi.mock("../src/services/adminService", () => ({ adminService: {
   statistics: statisticsMock,
@@ -31,6 +35,8 @@ vi.mock("../src/services/publisherApplicationService", () => ({
   approvePublisherApplication: vi.fn(),
   rejectPublisherApplication: vi.fn(),
 }));
+vi.mock("../src/services/publisherPropertyService", () => ({ publisherPropertyService: { detail: publisherPropertyMock } }));
+vi.mock("../src/services/publisherMetricsService", () => ({ getPublisherMetrics: publisherMetricsMock }));
 vi.mock("../src/components/HeaderUser", () => ({ default: () => <header>Cabecera</header> }));
 vi.mock("../src/components/BotonVolver", () => ({ default: () => <nav>Volver</nav> }));
 vi.mock("../src/components/PropertyGallery", () => ({ default: () => <div>Galería</div> }));
@@ -48,8 +54,11 @@ const property = {
   price: 100000, currency: "USD", totalArea: 80, rooms: 3, bedrooms: 2,
   city: { name: "Córdoba" }, province: { name: "Córdoba" },
   street: "San Martín", streetNumber: "123", images: ["cover.jpg"],
-  publisher: { firstName: "Ana", lastName: "Publica" }, latitude: null, longitude: null,
+  publisher: { firstName: "Ana", lastName: "Publica", agencyName: "Inmobiliaria Centro" }, latitude: null, longitude: null,
+  services: [], amenities: [],
+  createdAt: "2026-01-10T12:00:00Z", updatedAt: "2026-01-10T12:00:00Z",
 };
+const activity = { views: 8, consultations: 2 };
 
 describe("diseño del panel administrador", () => {
   afterEach(() => vi.resetAllMocks());
@@ -173,19 +182,39 @@ describe("diseño del panel administrador", () => {
     expect(applicationsMock).toHaveBeenCalledWith("pending");
   });
 
-  it("muestra el detalle con galería, estado y acciones administrativas", async () => {
-    propertyMock.mockResolvedValue({ property });
-    pauseMock.mockResolvedValue({ property: { ...property, publicationStatus: "paused" } });
+  it("muestra actividad y nombre del titular en el detalle y los conserva al pausar", async () => {
+    propertyMock.mockResolvedValue({ property, activity });
+    pauseMock.mockResolvedValue({ property: { ...property, publisher: undefined, publicationStatus: "paused" } });
     render(<MemoryRouter initialEntries={["/admin/properties/p1"]}><Routes><Route path="/admin/properties/:id" element={<AdminPropertyDetail />} /></Routes></MemoryRouter>);
 
     expect(await screen.findByRole("heading", { name: "Departamento céntrico" })).toBeTruthy();
     expect(screen.getByText("Galería")).toBeTruthy();
     expect(screen.getByText("Ana Publica")).toBeTruthy();
+    expect(screen.getByText("Inmobiliaria Centro")).toBeTruthy();
+    expect(screen.getByRole("img", { name: "8 vistas y 2 consultas registradas" })).toBeTruthy();
+    expect(screen.getByText("25%")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Ver estadísticas" }).getAttribute("href")).toBe("/admin");
     expect(screen.getByRole("button", { name: "Historial de cambios" })).toBeTruthy();
 
     await userEvent.setup().click(screen.getByRole("button", { name: "Pausar publicación" }));
     await userEvent.setup().click(screen.getByRole("button", { name: "Confirmar" }));
     await waitFor(() => expect(pauseMock).toHaveBeenCalledWith("p1"));
     expect(await screen.findByRole("button", { name: "Reactivar publicación" })).toBeTruthy();
+    expect(screen.getByText("Pausada")).toBeTruthy();
+    expect(screen.getByText("Ana Publica")).toBeTruthy();
+    expect(screen.getByRole("img", { name: "8 vistas y 2 consultas registradas" })).toBeTruthy();
+  });
+
+  it("presenta las métricas de la publicación seleccionada en el detalle del publicador", async () => {
+    publisherPropertyMock.mockResolvedValue(mapPublisherProperty({ ...property, age: null, bathrooms: 1, propertyCondition: null, acceptsPets: null, garage: null, expenses: null, taxes: null, commissions: null }));
+    publisherMetricsMock.mockResolvedValue({ properties: [
+      { propertyId: "p2", views: 21, consultations: 7 },
+      { propertyId: property.id, ...activity },
+    ] });
+    render(<MemoryRouter initialEntries={["/detailPublisher/p1"]}><Routes><Route path="/detailPublisher/:id" element={<PropertyDetailPublisher />} /></Routes></MemoryRouter>);
+
+    expect(await screen.findByRole("img", { name: "8 vistas y 2 consultas registradas" })).toBeTruthy();
+    expect(screen.getByText("25%")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Ver estadísticas" }).getAttribute("href")).toBe("/dashboard?tab=stats");
   });
 });

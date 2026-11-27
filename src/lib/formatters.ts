@@ -18,7 +18,7 @@ export function formatArea(area: number): string {
 }
 
 export function formatLocation(location: PropertyLocation): string {
-  return [...new Set([location.city, location.province, location.country])].join(", ");
+  return [...new Set([location.city, location.province, location.country].filter(Boolean))].join(", ");
 }
 
 export function formatPublicLocation(location: PublicPropertyLocation): string {

@@ -1,19 +1,22 @@
 import type { PublisherProperty } from "../types/publisher-property.ts";
 import type { Consultation } from "../types/consultation.ts";
+import type { OperationType } from "../types/property.ts";
 
 export interface PublisherFilters {
   query: string;
   status: "all" | "active" | "paused";
+  operationType?: OperationType | "";
 }
 
 function normalize(value: string) {
   return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("es-AR").trim();
 }
 
-export function filterPublisherProperties(properties: readonly PublisherProperty[], { query, status }: PublisherFilters) {
+export function filterPublisherProperties(properties: readonly PublisherProperty[], { query, status, operationType }: PublisherFilters) {
   const search = normalize(query);
   return properties.filter((property) => property.publicationStatus !== "deleted"
     && (status === "all" || property.publicationStatus === status)
+    && (!operationType || property.operationType === operationType)
     && normalize([property.title, property.location.city, property.location.province, property.location.street, property.location.number].filter(Boolean).join(" ")).includes(search),
   );
 }

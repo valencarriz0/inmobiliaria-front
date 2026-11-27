@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { MapPin, Navigation, Pause, Pencil, Play, Trash } from "lucide-react";
 import HeaderUser from "../../components/HeaderUser";
 import BotonVolver from "../../components/BotonVolver";
@@ -13,6 +13,7 @@ import { FieldError } from "../../components/ui/field-error";
 import { OPERATION_TYPES, PUBLICATION_STATUSES } from "../../constants/property";
 import { formatArea, formatPrice } from "../../lib/formatters";
 import { hasValidCoordinates } from "../../lib/geocoding";
+import { publicationListPath } from "../../lib/publication-search";
 import PropertyMap from "../../components/maps/PropertyMap";
 import { adminService } from "../../services/adminService";
 import type { AdminProperty } from "../../types/admin";
@@ -20,7 +21,6 @@ import "../Publisher/HomePublisher.css";
 import "./AdminDashboard.css";
 
 type AdminAction = "pause" | "reactivate" | "delete";
-const publicationsTab = "/admin?tab=publications";
 
 function propertyLocation(property: AdminProperty) {
   return [property.city?.name, property.province?.name].filter(Boolean).join(", ") || "Ubicación no informada";
@@ -46,6 +46,8 @@ function propertyCharacteristics(property: AdminProperty) {
 export default function AdminPropertyDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const { state } = useLocation();
+  const publicationsTab = publicationListPath("/admin", state);
   const [property, setProperty] = useState<AdminProperty>();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");

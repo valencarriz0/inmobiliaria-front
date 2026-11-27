@@ -10,6 +10,7 @@ import { FieldError } from "./ui/field-error";
 import { Skeleton, SkeletonStatus } from "./ui/skeleton";
 
 type LocationValue = Pick<PropertySearchValues, "province" | "city" | "provinceId" | "cityId">;
+const noMatches: LocationSearchResult[] = [];
 
 function locationLabel({ province, city }: LocationValue) { return [city, province].filter(Boolean).join(", "); }
 function searchResultValue(result: LocationSearchResult): LocationValue {
@@ -18,7 +19,7 @@ function searchResultValue(result: LocationSearchResult): LocationValue {
     : { province: result.name, city: "", provinceId: result.id, cityId: "" };
 }
 
-interface PropertyLocationComboboxProps { value: LocationValue; onChange: (value: LocationValue) => void; onBlur: () => void; error?: string; showLabel?: boolean; portal?: boolean; }
+interface PropertyLocationComboboxProps { value: LocationValue; onChange: (value: LocationValue) => void; onBlur?: () => void; error?: string; showLabel?: boolean; portal?: boolean; }
 
 export default function PropertyLocationCombobox({ value, onChange, onBlur, error, showLabel = false, portal = false }: PropertyLocationComboboxProps) {
   const id = useId();
@@ -26,43 +27,48 @@ export default function PropertyLocationCombobox({ value, onChange, onBlur, erro
   const [query, setQuery] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
-  const [matches, setMatches] = useState<LocationSearchResult[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [result, setResult] = useState<{ query: string; matches: LocationSearchResult[] }>();
+  const [resolvedLocation, setResolvedLocation] = useState<LocationValue>();
   const [popoverPosition, setPopoverPosition] = useState<{ left: number; top?: number; bottom?: number; width: number; maxHeight: number } | null>(null);
+  const search = query?.trim() ?? "";
+  const matches = result?.query === search ? result.matches : noMatches;
+  const loading = search.length >= 2 && result?.query !== search;
   const active = matches[activeIndex];
+  const { provinceId, cityId } = value;
+  const resolved = resolvedLocation?.provinceId === provinceId && resolvedLocation.cityId === cityId ? resolvedLocation : undefined;
+  const province = value.province || resolved?.province || "";
+  const city = value.city || resolved?.city || "";
+  const label = locationLabel({ province, city, provinceId, cityId });
 
   useEffect(() => {
     const controller = new AbortController();
-    if (value.provinceId && !value.province) {
+    if (provinceId && !province) {
       getProvinces(controller.signal).then(({ provinces }) => {
-        const province = provinces.find((item) => item.id === value.provinceId);
-        if (province && !controller.signal.aborted) onChange({ ...value, province: province.name });
+        const match = provinces.find((item) => item.id === provinceId);
+        if (match && !controller.signal.aborted) setResolvedLocation({ province: match.name, city: "", provinceId, cityId });
       }).catch(() => undefined);
     }
-    if (value.cityId && !value.city) {
+    if (cityId && !city) {
       getCities(undefined, controller.signal).then(({ cities }) => {
-        const city = cities.find((item) => item.id === value.cityId);
-        if (city && !controller.signal.aborted) onChange({ ...value, city: city.name, province: city.provinceName });
+        const match = cities.find((item) => item.id === cityId);
+        if (match && !controller.signal.aborted) setResolvedLocation({ province: match.provinceName, city: match.name, provinceId, cityId });
       }).catch(() => undefined);
     }
     return () => controller.abort();
-  }, [onChange, value]);
+  }, [provinceId, province, cityId, city]);
 
   useEffect(() => {
-    const text = query?.trim() ?? "";
-    if (text.length < 2) { setMatches([]); setLoading(false); return; }
+    if (search.length < 2) return;
     const controller = new AbortController();
     const timeout = window.setTimeout(async () => {
-      setLoading(true);
       try {
-        const response = await searchLocations(text, controller.signal);
-        if (!controller.signal.aborted) setMatches(response.locations);
+        const response = await searchLocations(search, controller.signal);
+        if (!controller.signal.aborted) setResult({ query: search, matches: response.locations });
       }
-      catch { if (!controller.signal.aborted) setMatches([]); }
-      finally { if (!controller.signal.aborted) setLoading(false); }
+      catch { if (!controller.signal.aborted) setResult({ query: search, matches: [] }); }
     }, 300);
     return () => { controller.abort(); window.clearTimeout(timeout); };
-  }, [query]);
+  }, [search]);
 
   useEffect(() => {
     if (open) document.getElementById(`${id}-option-${activeIndex}`)?.scrollIntoView({ block: "nearest" });
@@ -95,7 +101,9 @@ export default function PropertyLocationCombobox({ value, onChange, onBlur, erro
   }, [open, portal]);
 
   const choose = (result: LocationSearchResult | LocationValue) => {
-    onChange("type" in result ? searchResultValue(result) : result);
+    const next = "type" in result ? searchResultValue(result) : result;
+    setResolvedLocation(next);
+    onChange(next);
     setQuery(null); setOpen(false); inputRef.current?.focus();
   };
 
@@ -109,19 +117,19 @@ export default function PropertyLocationCombobox({ value, onChange, onBlur, erro
       </li>)}
     </ul>
     {loading && <SkeletonStatus label="Buscando ubicaciones..." className="space-y-2 px-3 py-3"><Skeleton className="h-5 w-3/4" /><Skeleton className="h-4 w-1/2" /></SkeletonStatus>}
-    {!loading && (query?.trim().length ?? 0) < 2 && <p role="status" className="px-3 py-4 text-sm text-muted-foreground">Ingresá al menos 2 caracteres para buscar.</p>}
-    {!loading && (query?.trim().length ?? 0) >= 2 && matches.length === 0 && <p role="status" className="px-3 py-4 text-sm text-muted-foreground">No encontramos provincias o localidades.</p>}
+    {!loading && search.length < 2 && <p role="status" className="px-3 py-4 text-sm text-muted-foreground">Ingresá al menos 2 caracteres para buscar.</p>}
+    {!loading && search.length >= 2 && matches.length === 0 && <p role="status" className="px-3 py-4 text-sm text-muted-foreground">No encontramos provincias o localidades.</p>}
   </div>;
 
   return <div className="relative min-w-0" onBlur={(event) => {
-    if (!event.currentTarget.contains(event.relatedTarget)) { setOpen(false); setQuery(null); onBlur(); }
+    if (!event.currentTarget.contains(event.relatedTarget)) { setOpen(false); setQuery(null); onBlur?.(); }
   }}>
     <Label htmlFor={id} className={showLabel ? "mb-2" : "sr-only"}>Ubicación</Label>
     <div className="relative">
       <MapPin className="pointer-events-none absolute left-3.5 top-4 size-4 text-muted-foreground" aria-hidden="true" />
       <Input ref={inputRef} id={id} role="combobox" autoComplete="off" aria-autocomplete="list" aria-expanded={open} aria-controls={`${id}-options`}
         aria-activedescendant={open && active ? `${id}-option-${activeIndex}` : undefined} aria-invalid={Boolean(error)} aria-describedby={error ? `${id}-error` : undefined}
-        placeholder="Ingresá provincia o localidad" value={query ?? locationLabel(value)} className="h-12 border-border bg-background pl-10 pr-9 text-sm shadow-none"
+        placeholder="Ingresá provincia o localidad" value={query ?? label} className="h-12 border-border bg-background pl-10 pr-9 text-sm shadow-none"
         onClick={() => { setOpen(true); setActiveIndex(0); }} onChange={(event) => {
           const text = event.target.value; setQuery(text); setOpen(true); setActiveIndex(0); if (!text) onChange({ province: "", city: "", provinceId: "", cityId: "" });
         }} onKeyDown={(event) => {
@@ -130,7 +138,7 @@ export default function PropertyLocationCombobox({ value, onChange, onBlur, erro
           } else if (event.key === "Enter" && open) { event.preventDefault(); if (active) choose(active); }
           else if (event.key === "Escape") { event.preventDefault(); setOpen(false); setQuery(null); }
         }} />
-      {(value.province || value.city || query) && <button type="button" aria-label="Limpiar ubicación" className="absolute right-1 top-1 flex size-10 items-center justify-center rounded-md text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-accent" onClick={() => choose({ province: "", city: "", provinceId: "", cityId: "" })}><X className="size-4" aria-hidden="true" /></button>}
+      {(label || provinceId || cityId || query) && <button type="button" aria-label="Limpiar ubicación" className="absolute right-1 top-1 flex size-10 items-center justify-center rounded-md text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-accent" onClick={() => choose({ province: "", city: "", provinceId: "", cityId: "" })}><X className="size-4" aria-hidden="true" /></button>}
     </div>
     {portal ? options && createPortal(options, document.body) : options}
     <FieldError id={`${id}-error`}>{error}</FieldError>

@@ -4,11 +4,12 @@ import { useNavigate } from "react-router-dom";
 
 type BotonVolverProps = {
   to?: string;
+  state?: unknown;
   /** Destino contextual cuando la página se abre sin historial de navegación. */
   fallbackTo?: string;
 };
 
-const BotonVolver = ({ to, fallbackTo = "/" }: BotonVolverProps) => {
+const BotonVolver = ({ to, state, fallbackTo = "/" }: BotonVolverProps) => {
   const navigate = useNavigate();
 
   return (
@@ -17,7 +18,8 @@ const BotonVolver = ({ to, fallbackTo = "/" }: BotonVolverProps) => {
         variant="ghost"
         size="sm"
         onClick={() => {
-          if (to) navigate(to);
+          if (to && state !== undefined) navigate(to, { state });
+          else if (to) navigate(to);
           else if (window.history.state?.idx > 0) navigate(-1);
           else navigate(fallbackTo);
         }}

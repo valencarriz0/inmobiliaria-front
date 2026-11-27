@@ -1,9 +1,19 @@
-import type { Currency, OperationType, PropertyAmenity, PropertyCondition, PropertyService } from "./property";
+import type { Currency, OperationType, PropertyAmenity, PropertyCondition, PropertyService, PropertyType } from "./property";
 import type { StatisticsPeriod } from "../lib/statistics";
 import type { PublisherPropertyDto, PropertyHistoryEntry } from "./publisher-property";
 export interface Pagination { page: number; limit: number; total: number; totalPages: number; }
 export interface AdminUser { id: string; firstName: string; lastName: string; email: string; phone: string | null; role: "interested" | "publisher"; accountStatus: "active" | "disabled"; createdAt: string; }
 export interface AdminProperty extends PublisherPropertyDto { publisherId: string; operationType: OperationType; currency: Currency; publicationStatus: "active" | "paused" | "deleted"; }
+export type AdminPropertySort = "recent" | "oldest" | "updated";
+export interface AdminPublicationFilters {
+  q: string;
+  status: AdminProperty["publicationStatus"] | "all";
+  operationType: OperationType | "";
+  propertyType: PropertyType | "";
+  publisherId: string;
+  cityId: string;
+  provinceId: string;
+}
 export interface AdminPropertyUpdate {
   title?: string;
   description?: string;

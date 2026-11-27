@@ -66,6 +66,15 @@ export function readPropertySearchValues(params: URLSearchParams): PropertySearc
 
 export function parsePropertySearchParams(params: URLSearchParams): PropertySearchFilters | undefined { return toPropertySearchFilters(readPropertySearchValues(params)); }
 
+export function updatePropertySearchValues(current: URLSearchParams, changes: Partial<PropertySearchValues>): URLSearchParams {
+  const params = new URLSearchParams(current);
+  for (const field of Object.keys(changes) as (keyof PropertySearchValues)[]) {
+    const value = changes[field]?.trim();
+    if (value) params.set(SEARCH_PARAMS[field], value);
+    else params.delete(SEARCH_PARAMS[field]);
+  }
+  return params;
+}
 export function serializePropertySearchFilters(filters: PropertySearchFilters, current = new URLSearchParams()): URLSearchParams {
   const params = new URLSearchParams(current);
   for (const field of Object.keys(SEARCH_PARAMS) as (keyof typeof SEARCH_PARAMS)[]) params.delete(SEARCH_PARAMS[field]);
@@ -76,5 +85,3 @@ export function serializePropertySearchFilters(filters: PropertySearchFilters, c
   }
   return params;
 }
-
-export function resetPropertySearchPage(filters: PropertySearchFilters): PropertySearchFilters { return { ...filters, page: 1 }; }

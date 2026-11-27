@@ -21,7 +21,7 @@ import { ArrowRight, MapPin, Pause, Play, Pencil, Trash, Navigation } from "luci
 import BotonVolver from "../../components/BotonVolver";
 import { Link } from "react-router";
 import HeaderUser from "../../components/HeaderUser";
-import { useNavigate, useParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { useProperty } from "../../hooks/use-property";
 import { publisherPropertyService } from "../../services/publisherPropertyService";
 import { FieldError } from "../../components/ui/field-error";
@@ -30,6 +30,7 @@ import { OPERATION_TYPES, PUBLICATION_STATUSES } from "../../constants/property"
 import { formatCharacteristics, formatLocation, formatPrice } from "../../lib/formatters";
 import { getPublisherMetrics, type PublisherPropertyMetric } from "../../services/publisherMetricsService";
 import { hasValidCoordinates } from "../../lib/geocoding";
+import { publicationListPath } from "../../lib/publication-search";
 import PropertyMap from "../../components/maps/PropertyMap";
 import PropertyChangeHistoryDialog from "../../components/PropertyChangeHistoryDialog";
 import { PropertyDetailSkeleton } from "../../components/LoadingSkeletons";
@@ -37,6 +38,8 @@ import { Skeleton, SkeletonStatus } from "../../components/ui/skeleton";
 
 export default function PropertyDetailPublisher() {
   const { id } = useParams();
+  const { state } = useLocation();
+  const backTo = publicationListPath("/dashboard", state);
   const { property, loading, error, refresh } = useProperty(id, "publisher");
 
   if (loading) return <div className="min-h-screen bg-background"><HeaderUser /><PropertyDetailSkeleton /></div>;
@@ -47,17 +50,18 @@ export default function PropertyDetailPublisher() {
         <main className="page-content space-y-4">
           <h1 className="text-2xl font-semibold">Propiedad no disponible</h1>
           {error && <p role="alert">{error}</p>}
-          <Button asChild><Link to="/dashboard">Volver a mis propiedades</Link></Button>
+          <Button asChild><Link to={backTo}>Volver a mis propiedades</Link></Button>
         </main>
       </div>
     );
   }
 
-  return <PublisherPropertyDetail key={property.id} property={property} refresh={refresh} />;
+  return <PublisherPropertyDetail key={property.id} property={property} refresh={refresh} backTo={backTo} />;
 }
 
-function PublisherPropertyDetail({ property, refresh }: { property: PublisherProperty; refresh: () => void }) {
+function PublisherPropertyDetail({ property, refresh, backTo }: { property: PublisherProperty; refresh: () => void; backTo: string }) {
   const navigate = useNavigate();
+  const { state } = useLocation();
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [pauseOpen, setPauseOpen] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -95,7 +99,7 @@ function PublisherPropertyDetail({ property, refresh }: { property: PublisherPro
     try {
       if (action === "delete") {
         await publisherPropertyService.remove(property.id);
-        navigate("/dashboard");
+        navigate(backTo);
       } else {
         if (action === "pause") await publisherPropertyService.pause(property.id);
         else await publisherPropertyService.reactivate(property.id);
@@ -129,7 +133,7 @@ function PublisherPropertyDetail({ property, refresh }: { property: PublisherPro
     <div className="min-h-screen bg-background">
       <HeaderUser />
 
-      <BotonVolver to="/dashboard" />
+      <BotonVolver to={backTo} />
       {/* Contenido principal */}
       <main className="page-content grid grid-cols-1 gap-8 lg:grid-cols-3">
         {/* Columna principal */}
@@ -327,7 +331,7 @@ function PublisherPropertyDetail({ property, refresh }: { property: PublisherPro
               <Button
                 className="w-full"
                 disabled={saving}
-                onClick={() => navigate(`/editProperty/${property.id}`)}
+                onClick={() => navigate(`/editProperty/${property.id}`, { state })}
               >
                 <Pencil className="h-4 w-4 mr-2" /> Editar publicación
               </Button>

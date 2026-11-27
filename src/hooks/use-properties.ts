@@ -22,5 +22,6 @@ export function useProperties(filters: PropertySearchFilters = {}, enabled = tru
     return () => controller.abort();
   }, [query, revision, enabled]);
   const current = enabled && result?.query === query && result.revision === revision ? result : undefined;
-  return { properties: current?.properties ?? [], pagination: current?.pagination ?? emptyPagination, loading: enabled && !current, error: current?.error ?? null, refresh };
+  const visible = current ?? (enabled && !result?.error ? result : undefined);
+  return { properties: visible?.properties ?? [], pagination: visible?.pagination ?? emptyPagination, loading: enabled && !current, error: current?.error ?? null, refresh };
 }

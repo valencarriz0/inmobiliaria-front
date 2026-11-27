@@ -3,6 +3,7 @@ import { Check, ChevronDown, X } from "lucide-react";
 import { Input } from "./ui/input";
 import { FieldError } from "./ui/field-error";
 import { Label } from "./ui/label";
+import { cn } from "../lib/utils";
 
 export interface LocationOption { id: string; name: string }
 
@@ -19,7 +20,12 @@ export default function LocationOptionCombobox({
   options,
   error,
   disabled = false,
+  required = true,
+  showLabel = true,
+  loading = false,
+  emptyMessage = "No encontramos opciones. Probá con otro texto.",
   inputProps,
+  onSearch,
   onChange,
   onBlur,
 }: {
@@ -31,7 +37,12 @@ export default function LocationOptionCombobox({
   options: readonly LocationOption[];
   error?: string;
   disabled?: boolean;
+  required?: boolean;
+  showLabel?: boolean;
+  loading?: boolean;
+  emptyMessage?: string;
   inputProps?: ComponentProps<"input">;
+  onSearch?: (query: string) => void;
   onChange: (option?: LocationOption) => void;
   onBlur?: () => void;
 }) {
@@ -39,22 +50,24 @@ export default function LocationOptionCombobox({
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
   const shownOptions = useMemo(() => {
+    if (onSearch) return options;
     const search = normalize(query ?? "");
     return options.filter((option) => normalize(option.name).includes(search)).slice(0, 60);
-  }, [options, query]);
+  }, [onSearch, options, query]);
 
   const choose = (option?: LocationOption) => {
     onChange(option);
     setQuery(null);
     setOpen(false);
     setActiveIndex(0);
+    onSearch?.("");
   };
 
   const keyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
       setOpen(true);
-      setActiveIndex((current) => Math.max(0, Math.min(shownOptions.length - 1, current + (event.key === "ArrowDown" ? 1 : -1))));
+      setActiveIndex((current) => !open ? 0 : Math.max(0, Math.min(shownOptions.length - 1, current + (event.key === "ArrowDown" ? 1 : -1))));
     } else if (event.key === "Enter" && open) {
       event.preventDefault();
       if (shownOptions[activeIndex]) choose(shownOptions[activeIndex]);
@@ -62,6 +75,7 @@ export default function LocationOptionCombobox({
       event.preventDefault();
       setOpen(false);
       setQuery(null);
+      onSearch?.("");
     }
   };
 
@@ -69,11 +83,12 @@ export default function LocationOptionCombobox({
     if (!event.currentTarget.contains(event.relatedTarget)) {
       setOpen(false);
       setQuery(null);
+      onSearch?.("");
       onBlur?.();
     }
   }}>
-    <Label htmlFor={id}>{label}<span className="text-destructive"> *</span></Label>
-    <div className="relative mt-2">
+    <Label htmlFor={id} className={showLabel ? undefined : "sr-only"}>{label}{required && <span className="text-destructive"> *</span>}</Label>
+    <div className={cn("relative", showLabel && "mt-2")}>
       <Input
         {...inputProps}
         id={id}
@@ -91,9 +106,16 @@ export default function LocationOptionCombobox({
         value={query ?? value?.name ?? ""}
         onFocus={() => { setOpen(true); setActiveIndex(0); }}
         onClick={() => setOpen(true)}
-        onChange={(event) => { setQuery(event.target.value); setOpen(true); setActiveIndex(0); onChange(undefined); }}
+        onChange={(event) => {
+          const text = event.target.value;
+          setQuery(text);
+          setOpen(true);
+          setActiveIndex(0);
+          onSearch?.(text);
+          if (!onSearch || (!text && value)) onChange(undefined);
+        }}
         onKeyDown={keyDown}
-        className="h-11 border-border bg-background pr-10 shadow-none"
+        className={cn("h-11 border-border bg-background pr-10 shadow-none", inputProps?.className)}
       />
       {value ? <button type="button" aria-label={`Limpiar ${label.toLocaleLowerCase("es")}`} disabled={disabled} onClick={() => choose()} className="absolute right-1 top-1 grid size-9 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"><X className="size-4" aria-hidden="true" /></button> : <ChevronDown className="pointer-events-none absolute right-3 top-3.5 size-4 text-muted-foreground" aria-hidden="true" />}
     </div>
@@ -102,10 +124,10 @@ export default function LocationOptionCombobox({
         {shownOptions.map((option, index) => <li key={option.id} id={`${id}-option-${index}`} role="option" aria-selected={value?.id === option.id || activeIndex === index}
           onPointerDown={(event) => event.preventDefault()} onClick={() => choose(option)}
           className={`flex cursor-pointer items-center justify-between gap-3 rounded-md px-3 py-2.5 text-sm ${activeIndex === index ? "bg-accent text-foreground" : "hover:bg-muted"}`}>
-          <span>{option.name}</span>{value?.id === option.id && <Check className="size-4 text-foreground" aria-hidden="true" />}
+          <span className="min-w-0 break-words">{option.name}</span>{value?.id === option.id && <Check className="size-4 text-foreground" aria-hidden="true" />}
         </li>)}
       </ul>
-      {shownOptions.length === 0 && <p role="status" className="px-3 py-4 text-sm text-muted-foreground">No encontramos opciones. Probá con otro texto.</p>}
+      {loading ? <p role="status" className="px-3 py-4 text-sm text-muted-foreground">Buscando…</p> : shownOptions.length === 0 && <p role="status" className="px-3 py-4 text-sm text-muted-foreground">{emptyMessage}</p>}
       {options.length > 60 && shownOptions.length === 60 && <p className="px-3 pb-2 text-xs text-muted-foreground">Seguí escribiendo para acotar las opciones.</p>}
     </div>}
     <FieldError id={`${id}-error`}>{error}</FieldError>

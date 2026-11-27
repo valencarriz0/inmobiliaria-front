@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -9,9 +9,13 @@ const usersMock = vi.hoisted(() => vi.fn());
 const pauseMock = vi.hoisted(() => vi.fn());
 
 vi.mock("../src/services/adminService", () => ({ adminService: { properties: propertiesMock, users: usersMock, pauseProperty: pauseMock, reactivateProperty: vi.fn(), deleteProperty: vi.fn() } }));
-vi.mock("../src/components/SearchBarAdmin", () => ({ default: () => <div role="search">Buscador de publicaciones</div> }));
+vi.mock("../src/services/locationService", () => ({
+  searchLocations: vi.fn(async () => ({ locations: [{ id: "8f891fa6-c31a-4082-b32f-e2d306d19a9d", name: "Córdoba", type: "province" }] })),
+  getProvinces: vi.fn(async () => ({ provinces: [{ id: "8f891fa6-c31a-4082-b32f-e2d306d19a9d", name: "Córdoba" }] })),
+}));
 
 const property = { id: "p1", title: "Departamento céntrico", publisherId: "publisher-1", images: ["cover.jpg"], price: 100000, currency: "USD", city: { name: "Córdoba" }, province: { name: "Córdoba" }, operationType: "sale", publicationStatus: "active" };
+const owner = { id: "15b5bc88-1a5c-4f61-86eb-f8c56fb70e30", firstName: "Ana", lastName: "Pública", email: "ana@example.com" };
 
 describe("AdminPropertiesSection", () => {
   afterEach(() => vi.resetAllMocks());
@@ -54,5 +58,66 @@ describe("AdminPropertiesSection", () => {
     await waitFor(() => expect(pauseMock).toHaveBeenCalledWith("p1"));
     expect(await screen.findByText("Pausada")).toBeTruthy();
     expect(propertiesMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("aplica los filtros al seleccionarlos y conserva los criterios al paginar", async () => {
+    propertiesMock.mockImplementation(async ({ page, q }) => ({
+      properties: [{ ...property, title: page === "2" ? "Casa en página 2" : property.title }],
+      pagination: { page: Number(page), limit: 20, total: q ? 21 : 1, totalPages: q ? 2 : 1 },
+    }));
+    usersMock.mockResolvedValue({ users: [owner], pagination: {} });
+    const user = userEvent.setup();
+    render(<MemoryRouter><AdminPropertiesSection /></MemoryRouter>);
+    await screen.findByText("Departamento céntrico");
+
+    await user.type(screen.getByRole("searchbox", { name: "Título, dirección o ID" }), "Colon 123");
+    expect(propertiesMock).toHaveBeenCalledTimes(1);
+    await user.type(screen.getByRole("combobox", { name: "Publicador" }), "Ana Pública");
+    await user.click(await screen.findByRole("option", { name: "Ana Pública · ana@example.com" }));
+    expect(usersMock).toHaveBeenCalledWith({ q: "Ana Pública", role: "publisher", limit: "20" }, expect.any(AbortSignal));
+    await waitFor(() => expect(propertiesMock).toHaveBeenLastCalledWith(expect.objectContaining({ q: "Colon 123", publisherId: owner.id }), expect.any(AbortSignal)));
+    await user.click(screen.getByRole("button", { name: "Más filtros" }));
+    await user.type(screen.getByRole("combobox", { name: "Ubicación" }), "cordoba");
+    await user.click(await screen.findByRole("option", { name: /Córdoba/ }));
+    screen.getByRole("combobox", { name: "Tipo de inmueble" }).focus();
+    await user.keyboard("{Enter}");
+    await user.click(await screen.findByRole("option", { name: "Casa" }));
+    expect(screen.queryByRole("button", { name: "Buscar", exact: true })).toBeNull();
+    const applied = { page: "1", q: "Colon 123", publisherId: owner.id, propertyType: "house", provinceId: "8f891fa6-c31a-4082-b32f-e2d306d19a9d" };
+    await waitFor(() => expect(propertiesMock).toHaveBeenLastCalledWith(expect.objectContaining(applied), expect.any(AbortSignal)));
+    await user.click(await screen.findByRole("button", { name: "Siguiente" }));
+    expect(await screen.findByText("Casa en página 2")).toBeTruthy();
+    expect(screen.getByText("21 de 21 publicaciones")).toBeTruthy();
+    expect(propertiesMock).toHaveBeenLastCalledWith(expect.objectContaining({ ...applied, page: "2" }), expect.any(AbortSignal));
+    await user.click(screen.getByRole("button", { name: "Limpiar filtros" }));
+    await waitFor(() => expect(propertiesMock).toHaveBeenLastCalledWith(expect.objectContaining({ page: "1", q: undefined, publisherId: undefined }), expect.any(AbortSignal)));
+  });
+
+  it("consulta tras una pausa de escritura y descarta resultados anteriores", async () => {
+    const previousSearch = Promise.withResolvers<{ properties: typeof property[]; pagination: object }>();
+    const pagination = { page: 1, limit: 20, total: 1, totalPages: 1 };
+    propertiesMock.mockImplementation(async ({ q }) => {
+      if (q === "casa") return previousSearch.promise;
+      return { properties: [{ ...property, title: q === "casas" ? "Casas encontradas" : property.title }], pagination };
+    });
+    const user = userEvent.setup();
+    render(<MemoryRouter><AdminPropertiesSection /></MemoryRouter>);
+    await screen.findByText("Departamento céntrico");
+    const searchbox = screen.getByRole("searchbox", { name: "Título, dirección o ID" });
+
+    await user.type(searchbox, "casa");
+    expect(propertiesMock).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(propertiesMock).toHaveBeenCalledTimes(2));
+    expect(propertiesMock).toHaveBeenLastCalledWith(expect.objectContaining({ q: "casa" }), expect.any(AbortSignal));
+    const previousSignal: AbortSignal = propertiesMock.mock.calls[1][1];
+    expect(document.activeElement).toBe(searchbox);
+
+    await user.type(searchbox, "s");
+    expect(previousSignal.aborted).toBe(true);
+    expect(screen.getByText("Departamento céntrico")).toBeTruthy();
+    expect(await screen.findByText("Casas encontradas")).toBeTruthy();
+    await act(async () => previousSearch.resolve({ properties: [{ ...property, title: "Resultado anterior" }], pagination }));
+    expect(screen.queryByText("Resultado anterior")).toBeNull();
+    expect(propertiesMock).toHaveBeenCalledTimes(3);
   });
 });

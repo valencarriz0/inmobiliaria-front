@@ -4,6 +4,7 @@ import { AdminStatisticsSection } from "./AdminStatisticsSection";
 import { AdminPropertiesSection } from "./AdminPropertiesSection";
 import { AdminUsersSection } from "./AdminSections";
 import { AdminApplicationsSection } from "./AdminApplicationsSection";
+import { updatePublicationSearchParams } from "../../lib/publication-search";
 import "../Publisher/HomePublisher.css";
 import "./AdminDashboard.css";
 
@@ -19,7 +20,7 @@ export default function AdminDashboard() {
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedTab = searchParams.get("tab");
   const activeTab = tabs.find(([tab]) => tab === requestedTab)?.[0] ?? "statistics";
-  const selectTab = (tab: AdminTab) => setSearchParams(tab === "statistics" ? {} : { tab });
+  const selectTab = (tab: AdminTab) => setSearchParams(updatePublicationSearchParams(searchParams, { tab: tab === "statistics" ? "" : tab }));
 
   return <div className="publisher-dashboard-page admin-dashboard-page">
     <HeaderUser />

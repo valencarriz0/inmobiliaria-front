@@ -2,6 +2,11 @@ import type { Consultation, ConsultationDto, ConsultationPropertyImages, Created
 import type { Currency, OperationType } from "../types/property.ts";
 import { normalizeSearchText } from "./utils.ts";
 
+export function getConsultationContactLinks({ email, phone }: Pick<Consultation, "email" | "phone">) {
+  const digits = phone.replace(/\D/g, "");
+  return { emailHref: `mailto:${email}`, whatsappHref: digits ? `https://wa.me/${digits}` : undefined };
+}
+
 export function filterConsultations(consultations: readonly Consultation[], query: string, includeSender: boolean) {
   const search = normalizeSearchText(query);
   if (!search) return consultations;

@@ -17,6 +17,9 @@ const reactivateUserMock = vi.hoisted(() => vi.fn());
 const applicationsMock = vi.hoisted(() => vi.fn());
 const publisherPropertyMock = vi.hoisted(() => vi.fn());
 const publisherMetricsMock = vi.hoisted(() => vi.fn());
+const publisherConsultationsMock = vi.hoisted(() => vi.fn());
+const notificationsMock = vi.hoisted(() => vi.fn());
+const readNotificationMock = vi.hoisted(() => vi.fn());
 
 vi.mock("../src/services/adminService", () => ({ adminService: {
   statistics: statisticsMock,
@@ -37,6 +40,8 @@ vi.mock("../src/services/publisherApplicationService", () => ({
 }));
 vi.mock("../src/services/publisherPropertyService", () => ({ publisherPropertyService: { detail: publisherPropertyMock } }));
 vi.mock("../src/services/publisherMetricsService", () => ({ getPublisherMetrics: publisherMetricsMock }));
+vi.mock("../src/services/consultationService", () => ({ consultationService: { publisher: publisherConsultationsMock } }));
+vi.mock("../src/services/notificationService", () => ({ notificationService: { list: notificationsMock, read: readNotificationMock } }));
 vi.mock("../src/components/HeaderUser", () => ({ default: () => <header>Cabecera</header> }));
 vi.mock("../src/components/BotonVolver", () => ({ default: () => <nav>Volver</nav> }));
 vi.mock("../src/components/PropertyGallery", () => ({ default: () => <div>Galería</div> }));
@@ -195,6 +200,8 @@ describe("diseño del panel administrador", () => {
     expect(screen.getByText("25%")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Ver estadísticas" }).getAttribute("href")).toBe("/admin");
     expect(screen.getByRole("button", { name: "Historial de cambios" })).toBeTruthy();
+    expect(screen.queryByText(/Consultas recibidas/)).toBeNull();
+    expect(publisherConsultationsMock).not.toHaveBeenCalled();
 
     await userEvent.setup().click(screen.getByRole("button", { name: "Pausar publicación" }));
     await userEvent.setup().click(screen.getByRole("button", { name: "Confirmar" }));
@@ -205,16 +212,61 @@ describe("diseño del panel administrador", () => {
     expect(screen.getByRole("img", { name: "8 vistas y 2 consultas registradas" })).toBeTruthy();
   });
 
-  it("presenta las métricas de la publicación seleccionada en el detalle del publicador", async () => {
+  it("muestra el total y las tres consultas más recientes de la publicación seleccionada", async () => {
     publisherPropertyMock.mockResolvedValue(mapPublisherProperty({ ...property, age: null, bathrooms: 1, propertyCondition: null, acceptsPets: null, garage: null, expenses: null, taxes: null, commissions: null }));
     publisherMetricsMock.mockResolvedValue({ properties: [
       { propertyId: "p2", views: 21, consultations: 7 },
-      { propertyId: property.id, ...activity },
+      { propertyId: property.id, views: 16, consultations: 4 },
     ] });
+    publisherConsultationsMock.mockResolvedValue([
+      { id: "c1", propertyId: property.id, createdAt: "2026-11-26T11:00:00Z", firstName: "Ana", lastName: "Pérez", message: "¿Podemos coordinar una visita?", email: "ana@example.com", phone: "+54 351 555 0100" },
+      { id: "c2", propertyId: property.id, createdAt: "2026-11-25T11:00:00Z", firstName: "Leo", lastName: "García", message: null, email: "leo@example.com", phone: "+54 351 555 0101" },
+      { id: "c3", propertyId: property.id, createdAt: "2026-11-24T11:00:00Z", firstName: "Eva", lastName: "López", message: null, email: "eva@example.com", phone: "+54 351 555 0102" },
+      { id: "c4", propertyId: property.id, createdAt: "2026-11-23T11:00:00Z", firstName: "Tomás", lastName: "Rojas", message: null, email: "tomas@example.com", phone: "+54 351 555 0103" },
+    ]);
+    const unread = [
+      { id: "notification-1", type: "new_consultation", consultationId: "c1", readAt: null },
+      { id: "notification-2", type: "new_consultation", consultationId: "c2", readAt: null },
+    ];
+    notificationsMock
+      .mockResolvedValueOnce({ notifications: unread })
+      .mockResolvedValue({ notifications: [{ ...unread[0], readAt: "2026-11-26T12:00:00Z" }, unread[1]] });
+    readNotificationMock.mockRejectedValueOnce(new Error("Sin conexión")).mockResolvedValueOnce(undefined);
     render(<MemoryRouter initialEntries={["/detailPublisher/p1"]}><Routes><Route path="/detailPublisher/:id" element={<PropertyDetailPublisher />} /></Routes></MemoryRouter>);
 
-    expect(await screen.findByRole("img", { name: "8 vistas y 2 consultas registradas" })).toBeTruthy();
+    expect(await screen.findByRole("img", { name: "16 vistas y 4 consultas registradas" })).toBeTruthy();
     expect(screen.getByText("25%")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Ver estadísticas" }).getAttribute("href")).toBe("/dashboard?tab=stats");
+    expect(publisherConsultationsMock).toHaveBeenCalledWith(property.id, expect.any(AbortSignal));
+
+    await screen.findByText("Consultas recibidas (4)");
+    const panel = screen.getByRole("region", { name: "Consultas de la propiedad" });
+    expect(screen.getByRole("heading", { name: "Descripción" }).closest("section")?.nextElementSibling).toBe(panel);
+    expect(screen.queryByRole("button", { name: "Ver más" })).toBeNull();
+    const cards = within(panel).getAllByRole("listitem");
+    expect(cards.map((card) => card.querySelector("strong")?.textContent)).toEqual(["Ana Pérez", "Leo García", "Eva López"]);
+    const consultation = within(cards[0]);
+    expect(consultation.getByRole("article").classList.contains("publisher-consultation-card")).toBe(true);
+    expect(consultation.getByText("Ana Pérez")).toBeTruthy();
+    expect(consultation.getByText("¿Podemos coordinar una visita?")).toBeTruthy();
+    expect(consultation.getByText("Nueva")).toBeTruthy();
+    expect(consultation.getByRole("link", { name: "Correo" }).getAttribute("href")).toBe("mailto:ana@example.com");
+    expect(consultation.getByRole("link", { name: "WhatsApp" }).getAttribute("href")).toBe("https://wa.me/543515550100");
+    expect(consultation.queryByRole("link", { name: "Ver propiedad" })).toBeNull();
+    expect(within(panel).getByRole("link", { name: "Ver todas las consultas" }).getAttribute("href")).toBe("/dashboard?tab=consultations");
+
+    const user = userEvent.setup();
+    const markSeen = consultation.getByRole("button", { name: "Marcar como vista la consulta de Ana Pérez" });
+    await user.click(markSeen);
+    expect(readNotificationMock).toHaveBeenNthCalledWith(1, "notification-1");
+    expect(consultation.getByText("Nueva")).toBeTruthy();
+    expect(markSeen.hasAttribute("disabled")).toBe(false);
+
+    await user.click(markSeen);
+    await waitFor(() => expect(consultation.queryByText("Nueva")).toBeNull());
+    expect(readNotificationMock).toHaveBeenNthCalledWith(2, "notification-1");
+    expect(notificationsMock).toHaveBeenCalledTimes(2);
+    expect(within(panel).getByRole("button", { name: "Marcar como vista la consulta de Leo García" })).toBeTruthy();
+    expect(within(panel).getByText("Consultas recibidas (4)")).toBeTruthy();
   });
 });

@@ -6,6 +6,7 @@ import { formatCharacteristics, formatLocation, formatPrice } from "../lib/forma
 import { hasValidCoordinates } from "../lib/geocoding";
 import type { PublicationActivity, PublisherProperty } from "../types/publisher-property";
 import BotonVolver from "./BotonVolver";
+import ExpandablePropertyDescription from "./ExpandablePropertyDescription";
 import HeaderUser from "./HeaderUser";
 import PropertyGallery from "./PropertyGallery";
 import PropertyMap from "./maps/PropertyMap";
@@ -18,10 +19,16 @@ interface ManagedPropertyDetailProps {
   statisticsTo: string;
   activity?: PublicationActivity | "loading";
   publisher?: { name: string; agencyName?: string };
+  expandableDescription?: boolean;
+  belowDescription?: ReactNode;
   children: ReactNode;
 }
 
-export default function ManagedPropertyDetail({ property, backTo, statisticsTo, activity, publisher, children }: ManagedPropertyDetailProps) {
+const descriptionClassName = "whitespace-pre-wrap break-words leading-relaxed text-muted-foreground";
+
+export default function ManagedPropertyDetail({
+  property, backTo, statisticsTo, activity, publisher, expandableDescription, belowDescription, children,
+}: ManagedPropertyDetailProps) {
   const { location, latitude, longitude } = property;
   const locationName = formatLocation(location);
   const fullAddress = [location.street, location.number, locationName].filter(Boolean).join(", ");
@@ -71,8 +78,12 @@ export default function ManagedPropertyDetail({ property, backTo, statisticsTo, 
 
           <section>
             <h2 className="mb-2 text-xl font-semibold">Descripción</h2>
-            <p className="whitespace-pre-wrap break-words leading-relaxed text-muted-foreground">{property.description}</p>
+            {expandableDescription ? (
+              <ExpandablePropertyDescription description={property.description} className={descriptionClassName} />
+            ) : <p className={descriptionClassName}>{property.description}</p>}
           </section>
+
+          {belowDescription}
         </div>
 
         <aside className="min-w-0 space-y-6">

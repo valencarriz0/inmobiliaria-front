@@ -1,4 +1,5 @@
 import ManagedPropertyDetail from "../../components/ManagedPropertyDetail";
+import PropertyConsultations from "../../components/PropertyConsultations";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "../../components/ui/button";
 import { Card, CardContent } from "../../components/ui/card";
@@ -104,6 +105,8 @@ function PublisherPropertyDetail({ property, refresh, backTo }: { property: Publ
         backTo={backTo}
         statisticsTo="/dashboard?tab=stats"
         activity={activity}
+        expandableDescription
+        belowDescription={<PropertyConsultations propertyId={property.id} />}
       >
         <Card className="space-y-3">
           <CardContent className="flex flex-col gap-3" aria-busy={saving}>

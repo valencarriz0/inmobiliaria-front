@@ -21,9 +21,12 @@ import { consultationService } from "../services/consultationService";
 import { ApiError } from "../services/api";
 import { registerPublicPropertyView } from "../services/publicPropertyService";
 
+const consultationMessageMaxLength = 250;
+
 export default function PropertyDetail({ property }: { property: PublicPropertyDetail }) {
   const { user } = useAuth();
   const messageId = useId();
+  const messageLengthId = `${messageId}-length`;
   const [message, setMessage] = useState("");
   const [isSubmittingContact, setIsSubmittingContact] = useState(false);
   const [contactError, setContactError] = useState("");
@@ -305,12 +308,17 @@ export default function PropertyDetail({ property }: { property: PublicPropertyD
                       id={messageId}
                       name="message"
                       rows={4}
+                      maxLength={consultationMessageMaxLength}
+                      aria-describedby={messageLengthId}
                       disabled={isSubmittingContact}
                       value={message}
                       className="min-h-28 resize-y rounded-xl border-border bg-background px-4 py-3"
                       onChange={(event) => { setMessage(event.target.value); setContactError(""); }}
                       placeholder="Hola, quisiera recibir más información sobre esta propiedad."
                     />
+                    <p id={messageLengthId} className="text-right text-xs text-muted-foreground">
+                      {message.length}/{consultationMessageMaxLength} caracteres
+                    </p>
                   </div>
                   <p className="text-xs leading-relaxed text-muted-foreground">
                     Al enviar este formulario, tus datos se compartirán con el publicador únicamente para responder esta consulta.

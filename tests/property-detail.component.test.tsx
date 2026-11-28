@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 import PropertyDetail from "../src/components/PropertyDetail";
@@ -78,5 +79,23 @@ describe("PropertyDetail", () => {
     expect(screen.getByText("Inmobiliaria · Ana Pública")).toBeTruthy();
     expect(screen.getByRole("link", { name: "ana@inmobiliaria.test" }).getAttribute("href")).toBe("mailto:ana@inmobiliaria.test");
     expect(screen.getByRole("link", { name: "+54 221 555 0100" }).getAttribute("href")).toBe("tel:+54 221 555 0100");
+  });
+
+  it("limita el mensaje a 250 caracteres al pegar y escribir, y permite enviarlo completo", async () => {
+    createConsultationMock.mockResolvedValueOnce(undefined);
+    const user = userEvent.setup();
+    render(<MemoryRouter><PropertyDetail property={{ ...ownProperty, canConsult: true }} /></MemoryRouter>);
+
+    const message = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Mensaje (opcional)" });
+    const maxLengthMessage = "m".repeat(250);
+    await user.click(message);
+    await user.paste(`${maxLengthMessage}excedente`);
+    await user.keyboard("x");
+
+    expect(message.value).toBe(maxLengthMessage);
+    expect(screen.getByText("250/250 caracteres")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Enviar consulta" }));
+    expect(await screen.findByText("Consulta enviada")).toBeTruthy();
+    expect(createConsultationMock).toHaveBeenCalledWith(ownProperty.id, expect.objectContaining({ message: maxLengthMessage }));
   });
 });

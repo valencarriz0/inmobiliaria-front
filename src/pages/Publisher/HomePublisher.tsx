@@ -11,7 +11,7 @@ import {
   Trash2,
 } from "lucide-react";
 import HeaderUser from "../../components/HeaderUser";
-import ConsultationCard from "../../components/ConsultationCard";
+import ConsultationList from "../../components/ConsultationList";
 import { CardListSkeleton } from "../../components/LoadingSkeletons";
 import SearchBarPublisher from "../../components/SearchBarPublisher";
 import { PublicationPagination, PublicationResultsBar } from "../../components/PublicationSearchControls";
@@ -335,27 +335,15 @@ export default function PublisherDashboard() {
                   </div>
                   {newConsultationCount > 0 && <span className="publisher-new-count">{newConsultationCount} nuevas</span>}
                 </div>
-                <div className="publisher-consultation-list publisher-consultation-grid">
-                  {consultationsLoading ? <CardListSkeleton label="Cargando consultas..." variant="consultations" /> : consultationError ? (
-                    <div className="publisher-empty-state publisher-consultation-error" role="alert">
-                      <span>{consultationError}</span>
-                      <button type="button" onClick={() => setConsultationRetry((value) => value + 1)}>Reintentar</button>
-                    </div>
-                  ) : consultations.length ? consultations.map((consultation) => (
-                    <ConsultationCard
-                      key={consultation.id}
-                      consultation={consultation}
-                      publisher
-                      isNew={newConsultationIds.has(consultation.id)}
-                      onMarkSeen={() => void markConsultationSeen(consultation.id)}
-                    />
-                  )) : (
-                    <div className="publisher-empty-state">
-                      <MessageCircle size={22} />
-                      <span>Todavía no recibiste consultas.</span>
-                    </div>
-                  )}
-                </div>
+                <ConsultationList
+                  consultations={consultations}
+                  loading={consultationsLoading}
+                  error={consultationError}
+                  onRetry={() => setConsultationRetry((value) => value + 1)}
+                  publisher
+                  newConsultationIds={newConsultationIds}
+                  onMarkSeen={markConsultationSeen}
+                />
               </section>
             )}
 

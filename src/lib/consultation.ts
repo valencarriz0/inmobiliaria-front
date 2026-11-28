@@ -1,5 +1,19 @@
 import type { Consultation, ConsultationDto, ConsultationPropertyImages, CreatedConsultation, CreatedConsultationDto } from "../types/consultation.ts";
 import type { Currency, OperationType } from "../types/property.ts";
+import { normalizeSearchText } from "./utils.ts";
+
+export function filterConsultations(consultations: readonly Consultation[], query: string, includeSender: boolean) {
+  const search = normalizeSearchText(query);
+  if (!search) return consultations;
+
+  const terms = search.split(/\s+/);
+  return consultations.filter(({ property, message, firstName, lastName, email }) => {
+    const fields = [property.title, property.city?.name, property.province?.name, message];
+    if (includeSender) fields.push(firstName, lastName, email);
+    const searchableText = normalizeSearchText(fields.join(" "));
+    return terms.every((term) => searchableText.includes(term));
+  });
+}
 
 function requiredText(value: string | null, field: string) {
   if (!value?.trim()) throw new Error(`La respuesta de consultas no incluye ${field}.`);

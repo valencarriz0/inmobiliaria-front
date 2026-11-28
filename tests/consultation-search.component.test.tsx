@@ -1,0 +1,111 @@
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { beforeEach, expect, it, vi } from "vitest";
+import PublisherDashboard from "../src/pages/Publisher/HomePublisher";
+import Activity from "../src/pages/User/Activity";
+import type { Consultation } from "../src/types/consultation";
+
+const services = vi.hoisted(() => ({
+  mine: vi.fn(),
+  publisher: vi.fn(),
+  notifications: vi.fn(),
+  markRead: vi.fn(),
+}));
+
+vi.mock("../src/components/HeaderUser", () => ({ default: () => null }));
+vi.mock("../src/hooks/use-publisher-properties", () => ({
+  usePublisherProperties: () => ({ properties: [], loading: false, error: null }),
+}));
+vi.mock("../src/services/publisherMetricsService", async (importOriginal) => ({
+  ...await importOriginal<typeof import("../src/services/publisherMetricsService")>(),
+  getPublisherMetrics: vi.fn(async () => ({ properties: [] })),
+}));
+vi.mock("../src/services/consultationService", () => ({
+  consultationService: { mine: services.mine, publisher: services.publisher },
+}));
+vi.mock("../src/services/notificationService", () => ({
+  notificationService: { list: services.notifications, read: services.markRead },
+}));
+
+const consultation: Consultation = {
+  id: "consultation-1",
+  propertyId: "property-1",
+  createdAt: "2026-10-20T12:00:00Z",
+  firstName: "Ana",
+  lastName: "Pérez",
+  email: "ana@example.com",
+  phone: "+54 351 555 0100",
+  message: "¿Aceptan crédito hipotecario?",
+  property: {
+    id: "property-1", title: "Casa con patio", operationType: "sale", price: 120000, currency: "USD",
+    images: ["cover.jpg", "inside.jpg"],
+    city: { id: "city-1", name: "Córdoba" }, province: { id: "province-1", name: "Córdoba" },
+  },
+};
+const anotherConsultation: Consultation = {
+  ...consultation,
+  id: "consultation-2",
+  propertyId: "property-2",
+  firstName: "Diego",
+  lastName: "Ruiz",
+  email: "diego@example.com",
+  message: null,
+  property: { ...consultation.property, id: "property-2", title: "Departamento céntrico", city: null, province: null },
+};
+
+function renderPage(path: string) {
+  return render(<MemoryRouter initialEntries={[path]}><Routes>
+    <Route path="/activity" element={<Activity />} />
+    <Route path="/dashboard" element={<PublisherDashboard />} />
+  </Routes></MemoryRouter>);
+}
+
+beforeEach(() => {
+  services.mine.mockResolvedValue([consultation, anotherConsultation]);
+  services.publisher.mockResolvedValue([consultation, anotherConsultation]);
+  services.notifications.mockResolvedValue({
+    notifications: [{ id: "notification-1", type: "new_consultation", consultationId: consultation.id, readAt: null }],
+  });
+  services.markRead.mockResolvedValue(undefined);
+});
+
+it("filtra las consultas enviadas por ubicación y mensaje, y permite limpiar la búsqueda", async () => {
+  const user = userEvent.setup();
+  renderPage("/activity");
+  const search = await screen.findByRole("searchbox", { name: "Buscar consultas enviadas" });
+
+  await user.type(search, "CORDOBA credito");
+  expect(screen.getByText("Consulta por Casa con patio")).toBeTruthy();
+  expect(screen.queryByText("Consulta por Departamento céntrico")).toBeNull();
+  expect(screen.getByRole("status").textContent).toBe("1 de 2 consultas");
+
+  await user.clear(search);
+  await user.type(search, "sin coincidencias");
+  expect(screen.getByRole("status").textContent).toContain("No encontramos consultas");
+  await user.click(screen.getByRole("button", { name: "Limpiar búsqueda" }));
+  expect(screen.getByText("Consulta por Departamento céntrico")).toBeTruthy();
+  expect(document.activeElement).toBe(search);
+  expect(services.mine).toHaveBeenCalledOnce();
+  expect(services.publisher).not.toHaveBeenCalled();
+});
+
+it("filtra las consultas recibidas por nombre y correo y mantiene la acción para marcarlas como vistas", async () => {
+  const user = userEvent.setup();
+  renderPage("/dashboard?tab=consultations");
+  const search = await screen.findByRole("searchbox", { name: "Buscar consultas recibidas" });
+
+  await user.type(search, "ana perez");
+  expect(screen.getByText("Ana Pérez")).toBeTruthy();
+  expect(screen.queryByText("Diego Ruiz")).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Marcar como vista" }));
+  expect(services.markRead).toHaveBeenCalledWith("notification-1");
+  await waitFor(() => expect(screen.queryByText("Nueva")).toBeNull());
+
+  await user.clear(search);
+  await user.type(search, "diego@");
+  expect(screen.getByText("Diego Ruiz")).toBeTruthy();
+  expect(screen.queryByText("Ana Pérez")).toBeNull();
+  expect(services.publisher).toHaveBeenCalledOnce();
+  expect(services.mine).not.toHaveBeenCalled();
+});

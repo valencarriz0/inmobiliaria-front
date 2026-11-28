@@ -1,6 +1,7 @@
 import type { PublisherProperty } from "../types/publisher-property.ts";
 import type { Consultation } from "../types/consultation.ts";
 import type { OperationType } from "../types/property.ts";
+import { normalizeSearchText } from "./utils.ts";
 
 export interface PublisherFilters {
   query: string;
@@ -8,16 +9,12 @@ export interface PublisherFilters {
   operationType?: OperationType | "";
 }
 
-function normalize(value: string) {
-  return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("es-AR").trim();
-}
-
 export function filterPublisherProperties(properties: readonly PublisherProperty[], { query, status, operationType }: PublisherFilters) {
-  const search = normalize(query);
+  const search = normalizeSearchText(query);
   return properties.filter((property) => property.publicationStatus !== "deleted"
     && (status === "all" || property.publicationStatus === status)
     && (!operationType || property.operationType === operationType)
-    && normalize([property.title, property.location.city, property.location.province, property.location.street, property.location.number].filter(Boolean).join(" ")).includes(search),
+    && normalizeSearchText([property.title, property.location.city, property.location.province, property.location.street, property.location.number].filter(Boolean).join(" ")).includes(search),
   );
 }
 

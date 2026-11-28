@@ -1,11 +1,7 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
-import { MessageCircle } from "lucide-react";
-import ConsultationCard from "../../components/ConsultationCard";
+import ConsultationList from "../../components/ConsultationList";
 import { consultationService } from "../../services/consultationService";
 import type { Consultation } from "../../types/consultation";
-import { CardListSkeleton } from "../../components/LoadingSkeletons";
-import { Button } from "../../components/ui/button";
 
 export default function Consultations() {
   const [consultations, setConsultations] = useState<Consultation[]>([]);
@@ -43,22 +39,11 @@ export default function Consultations() {
       </div>
     </div>
 
-    <div className="publisher-consultation-list publisher-consultation-grid">
-      {loading ? <CardListSkeleton label="Cargando consultas..." variant="consultations" /> : error ? (
-        <div className="publisher-empty-state publisher-consultation-error" role="alert">
-          <span>{error}</span>
-          <button type="button" onClick={() => setRetry((value) => value + 1)}>Reintentar</button>
-        </div>
-      ) : consultations.length > 0 ? consultations.map((consultation) => (
-        <ConsultationCard key={consultation.id} consultation={consultation} />
-      )) : (
-        <div className="publisher-empty-state user-consultations-empty">
-          <MessageCircle size={24} aria-hidden="true" />
-          <h2>Todavía no realizaste consultas</h2>
-          <p>Explorá las propiedades y contactá al publicador de la que te interese.</p>
-          <Button asChild className="mt-1.5"><Link to="/">Explorar propiedades</Link></Button>
-        </div>
-      )}
-    </div>
+    <ConsultationList
+      consultations={consultations}
+      loading={loading}
+      error={error}
+      onRetry={() => setRetry((value) => value + 1)}
+    />
   </section>;
 }

@@ -1,9 +1,8 @@
 import type { ReactNode } from "react";
-import { Search } from "lucide-react";
 import { Button } from "./ui/button";
-import { Input } from "./ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
 import { cn } from "../lib/utils";
+import { SearchTextInput } from "./SearchTextInput";
 
 export function PublicationSearchForm({ label, children, advanced, columns, onClear }: {
   label: string;
@@ -24,9 +23,8 @@ export function PublicationSearchForm({ label, children, advanced, columns, onCl
 }
 
 export function PublicationSearchInput({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
-  return <div className="relative col-span-full min-w-0 lg:col-span-1">
-    <Search className="pointer-events-none absolute left-3.5 top-4 size-4 text-muted-foreground" aria-hidden="true" />
-    <Input type="search" aria-label={label} placeholder={label} maxLength={200} value={value} onChange={(event) => onChange(event.target.value)} className="h-12 border-border bg-background pl-10 text-sm shadow-none" />
+  return <div className="col-span-full min-w-0 lg:col-span-1">
+    <SearchTextInput label={label} value={value} onChange={onChange} />
   </div>;
 }
 

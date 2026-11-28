@@ -64,8 +64,8 @@ export default function ConsultationList({
         )}
       </div>
     )}
-    <div className="publisher-consultation-list publisher-consultation-grid">
-      {loading ? <CardListSkeleton label="Cargando consultas..." variant="consultations" /> : error ? (
+    <div className="grid content-start gap-4">
+      {loading ? <CardListSkeleton label="Cargando consultas..." /> : error ? (
         <div className="publisher-empty-state publisher-consultation-error" role="alert">
           <span>{error}</span>
           <button type="button" onClick={onRetry}>Reintentar</button>

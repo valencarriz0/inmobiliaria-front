@@ -1,9 +1,9 @@
 import { Link } from "react-router-dom";
-import { Check, ExternalLink, LoaderCircle, Mail, MessageCircleMore } from "lucide-react";
+import { Check, ExternalLink, LoaderCircle, Mail, MessageCircle, MessageCircleMore } from "lucide-react";
 import type { Consultation } from "../types/consultation";
 import { getConsultationContactLinks } from "../lib/consultation";
 import { formatDate } from "../lib/formatters";
-import { cn } from "../lib/utils";
+import ActivityCard from "./ActivityCard";
 import { Button } from "./ui/button";
 import "../pages/Publisher/HomePublisher.css";
 
@@ -15,18 +15,6 @@ type ConsultationCardProps = {
   onMarkSeen?: () => void;
   markingSeen?: boolean;
 };
-
-function Initials({ name }: { name: string }) {
-  const initials = name
-    .split(" ")
-    .filter(Boolean)
-    .map((part) => part[0])
-    .slice(0, 2)
-    .join("")
-    .toUpperCase();
-
-  return <span className="publisher-avatar" aria-hidden="true">{initials}</span>;
-}
 
 function timeAgo(date: string) {
   const elapsed = Math.max(0, Date.now() - new Date(date).getTime());
@@ -42,83 +30,75 @@ export default function ConsultationCard({
   const message = consultation.message?.trim();
   const { emailHref, whatsappHref } = getConsultationContactLinks(consultation);
   const isPropertyDetail = variant === "property";
+  const canContact = publisher || isPropertyDetail;
   const name = `${consultation.firstName} ${consultation.lastName}`;
-  const cardClassName = cn("publisher-consultation-card", isNew && "is-new", isPropertyDetail && "is-property-detail");
-  const badge = isNew && <span className="publisher-new-badge"><span className="publisher-new-dot" />Nueva</span>;
-  const contactActions = <>
-    <a className="publisher-consultation-action" href={emailHref}><Mail size={14} /> {isPropertyDetail ? "Correo" : "Responder por correo"}</a>
-    {whatsappHref && <a className="publisher-consultation-action is-whatsapp" href={whatsappHref} target="_blank" rel="noreferrer"><MessageCircleMore size={14} /> WhatsApp</a>}
-  </>;
-
-  if (isPropertyDetail) {
-    return (
-      <article className={cardClassName}>
-        <div className="publisher-consultation-topline">
-          <Initials name={name} />
-          <div className="min-w-0">
-            <div className="publisher-consultation-heading">
-              <strong>{name}</strong>
-              {isNew && (
-                <span className="inline-flex items-center gap-1.5">
-                  {badge}
-                  {onMarkSeen && (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="icon-sm"
-                      className="size-7 rounded-full"
-                      aria-label={`Marcar como vista la consulta de ${name}`}
-                      title="Marcar como vista"
-                      onClick={onMarkSeen}
-                      disabled={markingSeen}
-                    >
-                      {markingSeen ? <LoaderCircle aria-hidden="true" className="animate-spin motion-reduce:animate-none" /> : <Check aria-hidden="true" />}
-                    </Button>
-                  )}
-                </span>
-              )}
-            </div>
-            <div className="publisher-consultation-body">
-              <p>{message || "Sin mensaje adicional"}</p>
-            </div>
-          </div>
-        </div>
-        <div className="publisher-consultation-actions">{contactActions}</div>
-      </article>
-    );
-  }
-
   const details = publisher
     ? [["Mensaje", message || "No hay mensaje."], ["Correo electrónico", consultation.email], ["Teléfono", consultation.phone || "No informado"]]
     : [["Mensaje enviado", message || "Sin mensaje adicional"], ["Correo utilizado", consultation.email], ["Teléfono utilizado", consultation.phone || "No informado"]];
+  const markSeen = isNew && onMarkSeen;
 
   return (
-    <article className={cardClassName}>
-      <div className="publisher-consultation-topline">
-        <Initials name={name} />
-        <div className="publisher-consultation-heading">
-          <strong>{name}</strong>
-          <time dateTime={consultation.createdAt} title={formatDate(consultation.createdAt)}>{timeAgo(consultation.createdAt)}</time>
-        </div>
-        {badge}
-      </div>
-
-      <div className="publisher-consultation-body">
-        <img src={consultation.property.images[0]} alt="" />
-        <div><strong>Consulta por {consultation.property.title}</strong></div>
-      </div>
-
-      <dl className="publisher-consultation-contact-details" aria-label={publisher ? "Datos del interesado" : "Datos de contacto utilizados"}>
-        {details.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
-      </dl>
-
-      <div className="publisher-consultation-actions">
-        <Link className="publisher-consultation-action is-subtle" to={`${publisher ? "/detailPublisher" : "/detail"}/${consultation.propertyId}`}>
-          <ExternalLink size={14} /> Ver propiedad
-        </Link>
-        {publisher && contactActions}
-        {isNew && onMarkSeen && <button className="publisher-mark-seen" type="button" onClick={onMarkSeen}>Marcar como vista</button>}
-      </div>
-    </article>
+    <ActivityCard
+      compact={isPropertyDetail}
+      icon={isPropertyDetail ? <MessageCircle size={20} /> : <img className="size-full object-cover" src={consultation.property.images[0]} alt="" loading="lazy" />}
+      title={isPropertyDetail ? name : `Consulta por ${consultation.property.title}`}
+      summary={isPropertyDetail ? (
+        <p className="mt-1 text-sm whitespace-pre-wrap wrap-anywhere">{message || "Sin mensaje adicional"}</p>
+      ) : (
+        <p className="mt-1 flex flex-wrap items-baseline gap-x-2 text-sm text-muted-foreground">
+          <span className="min-w-0 wrap-anywhere">{name}</span>
+          <span aria-hidden="true">·</span>
+          <time className="whitespace-nowrap" dateTime={consultation.createdAt} title={formatDate(consultation.createdAt)}>{timeAgo(consultation.createdAt)}</time>
+        </p>
+      )}
+      status={isNew && <span className="publisher-status bg-accent text-accent-foreground">Nueva</span>}
+      actions={<>
+        {!isPropertyDetail && (
+          <Button asChild>
+            <Link to={`${publisher ? "/detailPublisher" : "/detail"}/${consultation.propertyId}`}><ExternalLink aria-hidden="true" /> Ver propiedad</Link>
+          </Button>
+        )}
+        {(canContact || markSeen) && (
+          <div className="flex flex-wrap items-center gap-1">
+            {canContact && (
+              <Button asChild variant={isPropertyDetail ? "default" : "ghost"}>
+                <a href={emailHref}><Mail aria-hidden="true" /> {isPropertyDetail ? "Correo" : "Responder por correo"}</a>
+              </Button>
+            )}
+            {canContact && whatsappHref && (
+              <Button asChild variant="ghost">
+                <a href={whatsappHref} target="_blank" rel="noreferrer"><MessageCircleMore aria-hidden="true" /> WhatsApp</a>
+              </Button>
+            )}
+            {markSeen && (
+              <Button
+                type="button"
+                variant="ghost"
+                aria-label={isPropertyDetail ? `Marcar como vista la consulta de ${name}` : undefined}
+                onClick={onMarkSeen}
+                disabled={markingSeen}
+              >
+                {markingSeen ? <LoaderCircle aria-hidden="true" className="animate-spin motion-reduce:animate-none" /> : <Check aria-hidden="true" />}
+                Marcar como vista
+              </Button>
+            )}
+          </div>
+        )}
+      </>}
+    >
+      {!isPropertyDetail && (
+        <dl
+          className="mt-4 grid gap-x-5 gap-y-3 text-sm sm:ml-[3.25rem] md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,0.8fr)]"
+          aria-label={publisher ? "Datos del interesado" : "Datos de contacto utilizados"}
+        >
+          {details.map(([label, value]) => (
+            <div key={label}>
+              <dt className="text-muted-foreground">{label}</dt>
+              <dd className="mt-1 whitespace-pre-wrap wrap-anywhere">{value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+    </ActivityCard>
   );
 }

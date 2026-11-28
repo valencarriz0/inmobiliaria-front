@@ -244,10 +244,9 @@ describe("diseño del panel administrador", () => {
     expect(screen.getByRole("heading", { name: "Descripción" }).closest("section")?.nextElementSibling).toBe(panel);
     expect(screen.queryByRole("button", { name: "Ver más" })).toBeNull();
     const cards = within(panel).getAllByRole("listitem");
-    expect(cards.map((card) => card.querySelector("strong")?.textContent)).toEqual(["Ana Pérez", "Leo García", "Eva López"]);
+    expect(cards.map((card) => within(card).getByRole("heading", { level: 3 }).textContent)).toEqual(["Ana Pérez", "Leo García", "Eva López"]);
     const consultation = within(cards[0]);
-    expect(consultation.getByRole("article").classList.contains("publisher-consultation-card")).toBe(true);
-    expect(consultation.getByText("Ana Pérez")).toBeTruthy();
+    expect(consultation.getByRole("heading", { name: "Ana Pérez" }).closest("article")).toBe(consultation.getByRole("article"));
     expect(consultation.getByText("¿Podemos coordinar una visita?")).toBeTruthy();
     expect(consultation.getByText("Nueva")).toBeTruthy();
     expect(consultation.getByRole("link", { name: "Correo" }).getAttribute("href")).toBe("mailto:ana@example.com");

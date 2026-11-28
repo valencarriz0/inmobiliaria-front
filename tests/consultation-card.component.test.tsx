@@ -31,9 +31,13 @@ describe("ConsultationCard", () => {
     render(<MemoryRouter><ConsultationCard consultation={consultation} /></MemoryRouter>);
 
     expect(screen.getByText("Ana Pérez")).toBeTruthy();
-    expect(screen.getByText("Consulta por Casa con patio")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Consulta por Casa con patio" })).toBeTruthy();
     expect(screen.getByText("Mensaje enviado")).toBeTruthy();
     expect(screen.getByText("Correo utilizado")).toBeTruthy();
+    expect(screen.getByText(consultation.message!)).toBeTruthy();
+    expect(screen.getByText(consultation.email)).toBeTruthy();
+    expect(screen.getByText(consultation.phone)).toBeTruthy();
+    expect(screen.getByRole("article").querySelector("img")?.getAttribute("src")).toBe(consultation.property.images[0]);
     expect(screen.getByRole("link", { name: "Ver propiedad" }).getAttribute("href")).toBe("/detail/property-id");
     expect(screen.queryByRole("link", { name: "Responder por correo" })).toBeNull();
     expect(screen.queryByRole("link", { name: "WhatsApp" })).toBeNull();

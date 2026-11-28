@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { Bell, MoreVertical, Pause, Pencil, Play, Search, Trash2 } from "lucide-react";
+import ActivityCard from "../../components/ActivityCard";
 import PropertyLocationCombobox from "../../components/PropertyLocationCombobox";
 import { CardListSkeleton } from "../../components/LoadingSkeletons";
 import { Button } from "../../components/ui/button";
@@ -18,6 +19,7 @@ import type { SearchAlert, SearchAlertInput } from "../../types/search-alert";
 import type { PropertySearchFilters, PropertySearchValues } from "../../types/property-search";
 
 const priceFormatter = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 0 });
+const defaultAlertName = "Alerta de búsqueda";
 
 function alertSearchPath(alert: SearchAlert) {
   const filters: PropertySearchFilters = {
@@ -223,19 +225,16 @@ export default function SearchAlerts() {
               !price && alert.currency,
             ];
             const criteria = criteriaParts.filter(Boolean).join(" · ") || "Todas las propiedades";
-            return <article key={alert.id} className="rounded-[var(--tab-card-radius)] border border-border bg-background p-5 shadow-[0_3px_14px_rgba(23,23,23,0.04)] sm:p-6">
-              <div className="flex flex-wrap items-start justify-between gap-4">
-                <div className="flex min-w-0 flex-1 items-start gap-3">
-                  <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent text-foreground"><Bell size={20} aria-hidden="true" /></span>
-                  <div className="min-w-0">
-                    <h2 className="break-words font-[family-name:var(--font-grotesk)] text-lg font-semibold text-foreground">{alert.name || "Alerta de búsqueda"}</h2>
-                    <p className="mt-1 break-words text-sm text-muted-foreground">{criteria}</p>
-                    {price && <p className="mt-3 text-sm font-medium text-foreground">{price}</p>}
-                  </div>
-                </div>
-                <span className={`publisher-status ${alert.isActive ? "is-active" : "is-paused"}`}>{alert.isActive ? "Activa" : "Pausada"}</span>
-              </div>
-              <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
+            return <ActivityCard
+              key={alert.id}
+              icon={<Bell size={20} />}
+              title={alert.name || defaultAlertName}
+              summary={<>
+                <p className="mt-1 wrap-anywhere text-sm text-muted-foreground">{criteria}</p>
+                {price && <p className="mt-3 text-sm font-medium text-foreground">{price}</p>}
+              </>}
+              status={<span className={`publisher-status ${alert.isActive ? "is-active" : "is-paused"}`}>{alert.isActive ? "Activa" : "Pausada"}</span>}
+              actions={<>
                 <Button asChild>
                   <Link to={alertSearchPath(alert)}><Search className="size-4" aria-hidden="true" /> Ver coincidencias</Link>
                 </Button>
@@ -243,7 +242,7 @@ export default function SearchAlerts() {
                   <Button type="button" variant="ghost" className="text-sm font-medium text-foreground" onClick={() => setEditing(alert)}><Pencil className="size-4" aria-hidden="true" /> Editar</Button>
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
-                      <Button type="button" variant="ghost" size="icon" aria-label={`Más acciones para ${alert.name || "Alerta de búsqueda"}`} disabled={Boolean(updatingId)}><MoreVertical className="size-4" aria-hidden="true" /></Button>
+                      <Button type="button" variant="ghost" size="icon" aria-label={`Más acciones para ${alert.name || defaultAlertName}`} disabled={Boolean(updatingId)}><MoreVertical className="size-4" aria-hidden="true" /></Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
                       <DropdownMenuItem onSelect={() => void toggleActive(alert)}>
@@ -253,8 +252,8 @@ export default function SearchAlerts() {
                     </DropdownMenuContent>
                   </DropdownMenu>
                 </div>
-              </div>
-            </article>;
+              </>}
+            />;
           })}
         </div>
       ) : (

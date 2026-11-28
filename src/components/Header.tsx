@@ -5,9 +5,9 @@ import HeaderPublishLink from "./HeaderPublishLink";
 import HeaderUser from "./HeaderUser";
 import { useAuth } from "../hooks/use-auth";
 
-export default function Header({ page }: { page: string }) {
+export default function Header({ page, hidePublish = false }: { page: string; hidePublish?: boolean }) {
   const { user } = useAuth();
-  if (user) return <HeaderUser />;
+  if (user) return <HeaderUser hidePublish={hidePublish} />;
 
   return (
     <header className="page-gutters sticky top-0 z-50 isolate border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
@@ -16,7 +16,7 @@ export default function Header({ page }: { page: string }) {
           <BrandLogo />
         </Link>
         <div className="flex items-center gap-2">
-          <HeaderPublishLink to={page} />
+          {!hidePublish && <HeaderPublishLink to={page} />}
           <AuthModals triggerVariant="outline" />
         </div>
       </div>

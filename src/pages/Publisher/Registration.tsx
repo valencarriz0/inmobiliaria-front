@@ -1,17 +1,22 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link, Navigate, useNavigate } from "react-router-dom";
-import { ArrowLeft } from "lucide-react";
-import Header from "../../components/Header";
+import { Link, useNavigate } from "react-router-dom";
+import { Clock3, FileText, RefreshCw } from "lucide-react";
+import ActivityCard from "../../components/ActivityCard";
+import PublisherApplicationRejectionCard from "../../components/PublisherApplicationRejectionCard";
 import UserForm from "../../components/UserForm";
 import { Button } from "../../components/ui/button";
+import { Card, CardContent, CardHeader } from "../../components/ui/card";
+import { FieldError } from "../../components/ui/field-error";
+import { FormSkeleton } from "../../components/LoadingSkeletons";
 import { useAuth } from "../../hooks/use-auth";
-import { ApiError } from "../../services/api";
-import { createPublisherApplication, getMyPublisherApplication } from "../../services/publisherApplicationService";
+import { formatDate } from "../../lib/formatters";
 import { canReapplyPublisherApplication, publisherApplicationStatusLabels } from "../../lib/publisher-application";
 import { publicPublisherApplicationInput, publisherApplicationInput } from "../../lib/user-form";
+import { ApiError } from "../../services/api";
+import { createPublisherApplication, getMyPublisherApplication } from "../../services/publisherApplicationService";
 import type { PublisherApplication } from "../../types/publisher-application";
 import type { UserFormValues } from "../../types/user";
-import { FormSkeleton } from "../../components/LoadingSkeletons";
+import "./HomePublisher.css";
 
 function messageFrom(error: unknown) {
   return error instanceof ApiError ? error.message : "No se pudo completar la solicitud. Intentá nuevamente.";
@@ -28,28 +33,29 @@ export default function PublisherRegistration({ mode }: { mode: "visitor" | "int
   const [publicSuccess, setPublicSuccess] = useState("");
   const upgrade = mode === "interested";
 
+  const showApplication = useCallback(async (next: PublisherApplication | null) => {
+    setApplication(next);
+    if (next?.status === "approved") {
+      const refreshedUser = await refreshUser();
+      if (refreshedUser?.role === "publisher") navigate("/dashboard", { replace: true });
+    }
+  }, [navigate, refreshUser]);
+
   const loadApplication = useCallback(async () => {
     if (!upgrade || !user) return;
     setIsLoadingApplication(true);
     setApplicationError("");
     try {
-      const response = await getMyPublisherApplication();
-      setApplication(response.application);
-      if (response.application?.status === "approved") {
-        const refreshedUser = await refreshUser();
-        if (refreshedUser?.role === "publisher") navigate("/dashboard", { replace: true });
-      }
+      const { application } = await getMyPublisherApplication();
+      await showApplication(application);
     } catch (error) {
       setApplicationError(messageFrom(error));
     } finally {
       setIsLoadingApplication(false);
     }
-  }, [navigate, refreshUser, upgrade, user]);
+  }, [showApplication, upgrade, user]);
 
   useEffect(() => { void loadApplication(); }, [loadApplication]);
-
-  if (mode === "visitor" && user) return <Navigate to="/profile" replace />;
-  if (mode === "interested" && user?.role !== "interested") return <Navigate to="/profile" replace />;
 
   async function submitPublic(values: UserFormValues) {
     setIsSubmitting(true);
@@ -75,59 +81,93 @@ export default function PublisherRegistration({ mode }: { mode: "visitor" | "int
       return true;
     } catch (error) {
       setFormError(messageFrom(error));
-      if (error instanceof ApiError && error.status === 409) await loadApplication();
+      if (error instanceof ApiError && error.status === 409) {
+        const latest = (await getMyPublisherApplication().catch(() => null))?.application;
+        if (latest && !canReapplyPublisherApplication(latest.status)) await showApplication(latest);
+      }
       return false;
     } finally {
       setIsSubmitting(false);
     }
   }
 
-  const applicationStatus = application && (
-    <section className="space-y-4">
-      <h2 className="text-xl font-semibold">Solicitud {publisherApplicationStatusLabels[application.status]}</h2>
-      {application.status === "pending" && <p>Tu solicitud está pendiente de revisión.</p>}
-      {application.status === "approved" && <><p>Tu solicitud fue aprobada. Actualizá tu sesión para acceder a las funciones de publicador.</p><Button onClick={() => void loadApplication()}>Actualizar estado</Button></>}
-      {application.status === "rejected" && <>
-        <p>Tu solicitud fue rechazada.</p>
-        {application.rejectionReason && <p className="text-sm text-muted-foreground">Motivo: {application.rejectionReason}</p>}
-        {canReapplyPublisherApplication(application.status) && <Button onClick={() => { setApplication(null); setFormError(""); }}>Volver a solicitar</Button>}
-      </>}
-    </section>
-  );
+  const isPending = application?.status === "pending";
+  const showForm = !isLoadingApplication && !applicationError && !application && !publicSuccess;
 
   return (
-    <div className="min-h-screen flex flex-col bg-background">
-      <Header page="/post" />
-      <div className="page-gutters mt-2">
-        <Button asChild variant="ghost" size="sm"><Link to={upgrade ? "/profile" : "/post"}><ArrowLeft className="h-4 w-4" />Volver</Link></Button>
-      </div>
-      <main className="page-content flex-1 space-y-6">
-        <div className="space-y-2">
-          <h1 className="text-3xl lg:text-4xl font-bold text-foreground">{upgrade ? "Quiero publicar propiedades" : "Registro de publicadores"}</h1>
-          <p className="text-muted-foreground text-lg">Completá los datos para solicitar la habilitación como publicador.</p>
-        </div>
-        {upgrade && isLoadingApplication && <div className="max-w-3xl"><FormSkeleton label="Consultando el estado de tu solicitud..." /></div>}
-        {upgrade && applicationError ? <div className="space-y-3"><p role="alert">{applicationError}</p><Button variant="outline" onClick={() => void loadApplication()}>Reintentar</Button></div> : null}
-        {applicationStatus}
-        {publicSuccess ? (
-          <section className="space-y-4">
-            <h2 className="text-xl font-semibold">Solicitud enviada</h2>
-            <p role="status">{publicSuccess} Verificá tu correo antes de iniciar sesión.</p>
-            <div className="flex flex-wrap gap-2">
-              <Button asChild><Link to="/">Iniciar sesión</Link></Button>
-              <Button asChild variant="outline"><Link to="/">Ir al inicio</Link></Button>
+    <section className="min-w-0 space-y-5" aria-label="Solicitud de publicador">
+      {isLoadingApplication && !isPending && <FormSkeleton label="Consultando el estado de tu solicitud..." />}
+      {applicationError && !isPending && <div className="space-y-3"><p role="alert">{applicationError}</p><Button variant="outline" onClick={() => void loadApplication()}>Reintentar</Button></div>}
+      {application?.status === "pending" && (
+        <ActivityCard
+          icon={<Clock3 size={20} />}
+          title="Solicitud de publicador"
+          status={<span className="publisher-status is-pending">{publisherApplicationStatusLabels.pending}</span>}
+          actions={(
+            <>
+              <Button type="button" onClick={() => void loadApplication()} disabled={isLoadingApplication}>
+                <RefreshCw aria-hidden="true" className={isLoadingApplication ? "motion-safe:animate-spin" : undefined} />
+                {isLoadingApplication ? "Consultando..." : "Actualizar estado"}
+              </Button>
+              {application.createdAt && (
+                <p className="text-xs text-foreground/70">
+                  Enviada el <time dateTime={application.createdAt}>{formatDate(application.createdAt)}</time>
+                </p>
+              )}
+            </>
+          )}
+        >
+          <p className="mt-3 ml-[3.25rem] text-sm text-foreground/70">
+            Recibimos tu solicitud. Te vamos a avisar en Notificaciones cuando se resuelva.
+          </p>
+          <FieldError variant="banner" className="mt-3">{applicationError}</FieldError>
+        </ActivityCard>
+      )}
+      {application?.status === "rejected" && (
+        <PublisherApplicationRejectionCard
+          reason={application.rejectionReason}
+          action={<Button type="button" onClick={() => { setApplication(null); setFormError(""); }}>Volver a solicitar</Button>}
+        />
+      )}
+      {application?.status === "approved" && (
+        <section className="space-y-4">
+          <h2 className="text-xl font-semibold">Solicitud {publisherApplicationStatusLabels.approved}</h2>
+          <p>Tu solicitud fue aprobada. Actualizá tu sesión para acceder a las funciones de publicador.</p>
+          <Button onClick={() => void loadApplication()}>Actualizar estado</Button>
+        </section>
+      )}
+      {publicSuccess ? (
+        <section className="space-y-4">
+          <h2 className="text-xl font-semibold">Solicitud enviada</h2>
+          <p role="status">{publicSuccess} Verificá tu correo antes de iniciar sesión.</p>
+          <div className="flex flex-wrap gap-2">
+            <Button asChild><Link to="/">Iniciar sesión</Link></Button>
+            <Button asChild variant="outline"><Link to="/">Ir al inicio</Link></Button>
+          </div>
+        </section>
+      ) : showForm && (
+        <Card className="gap-5 py-5 sm:py-6">
+          <CardHeader className="flex items-center gap-3 px-4 sm:px-6">
+            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-accent text-accent-foreground">
+              <FileText className="size-5" aria-hidden="true" />
+            </span>
+            <div className="min-w-0">
+              <h1 className="font-grotesk text-lg font-semibold">{upgrade ? "Datos del publicador" : "Registro de publicadores"}</h1>
+              {upgrade && user ? (
+                <p className="mt-1 text-sm text-foreground/70 wrap-anywhere">
+                  {user.firstName} {user.lastName} <span aria-hidden="true">·</span> {user.email}
+                </p>
+              ) : <p className="mt-1 text-sm text-foreground/70">Completá los datos para solicitar la habilitación como publicador.</p>}
             </div>
-          </section>
-        ) : !isLoadingApplication && !applicationError && !application && (
-          <section className="max-w-3xl space-y-4">
-            <h2 className="text-xl font-semibold">{upgrade ? "Datos del publicador" : "Datos de registro"}</h2>
-            <UserForm key={upgrade ? "upgrade" : "register"} role="publisher" publisherFields initialUser={user ?? undefined}
-              withPassword={!upgrade} readOnlyEmail={upgrade} submitLabel="Enviar solicitud"
-              onCancel={() => navigate(upgrade ? "/profile" : "/post")}
+          </CardHeader>
+          <CardContent className="px-4 sm:px-6">
+            <UserForm role="publisher" publisherFields initialUser={user ?? undefined}
+              withPassword={!upgrade} emailField={upgrade ? "hidden" : "editable"} submitLabel="Enviar solicitud"
+              onCancel={() => navigate(upgrade ? "/profile" : "/")}
               onSubmit={upgrade ? submitAuthenticated : submitPublic} isSubmitting={isSubmitting} formError={formError} />
-          </section>
-        )}
-      </main>
-    </div>
+          </CardContent>
+        </Card>
+      )}
+    </section>
   );
 }

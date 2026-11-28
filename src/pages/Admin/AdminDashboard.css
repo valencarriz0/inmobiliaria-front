@@ -116,11 +116,6 @@
   flex: 0 0 auto;
 }
 
-.admin-application-status.is-pending {
-  background: #ffedc4;
-  color: #95641c;
-}
-
 .admin-application-status.is-approved {
   background: #c9f3df;
   color: #23754d;

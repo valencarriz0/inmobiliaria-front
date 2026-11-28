@@ -2,7 +2,6 @@ import { Routes, Route, Outlet, Navigate, Link, useParams } from "react-router-d
 import HomePageWireframe from "../pages/InterestedUser/Sin Login/HomePage";
 import PropertyDetailPage from "../pages/InterestedUser/Sin Login/PropertyDetailPage";
 import PostPage from "../pages/Publisher/PostPage";
-import PublisherRegistration from "../pages/Publisher/Registration";
 import PublisherDashboard from "../pages/Publisher/HomePublisher";
 import PropertyDetailPublisher from "../pages/Publisher/PropertyDetailPublisher";
 import EditProperty from "../pages/Publisher/EditProperty";
@@ -73,13 +72,13 @@ function App() {
         <Route path="/detailLogin" element={<Navigate to="/detail" replace />} />
         <Route path="/detailLogin/:id" element={<LegacyPropertyDetailRedirect />} />
         <Route path="/post" element={<PostPage />} />
-        <Route path="/register" element={<PublisherRegistration mode="visitor" />} />
+        <Route path="/register" element={<Navigate to="/post" replace />} />
         <Route path="/verificar-correo" element={<VerifyEmail />} />
         <Route path="/restablecer-contrasena" element={<ResetPassword />} />
         <Route element={<RequireAuth />}>
           <Route path="/profile" element={<Profile />} />
           <Route element={<RequireRole roles={["interested"]} />}>
-            <Route path="/become-publisher" element={<PublisherRegistration mode="interested" />} />
+            <Route path="/become-publisher" element={<PostPage />} />
           </Route>
           <Route element={<RequireRole roles={["interested", "publisher", "admin"]} />}>
             <Route path="/favorites" element={<Favorites />} />

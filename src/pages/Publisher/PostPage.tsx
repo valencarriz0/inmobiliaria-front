@@ -1,31 +1,25 @@
 import BotonVolver from "../../components/BotonVolver";
 import Header from "../../components/Header";
+import { FormSkeleton } from "../../components/LoadingSkeletons";
 import { useAuth } from "../../hooks/use-auth";
-import { Button } from "../../components/ui/button";
-import { Link, Navigate } from "react-router-dom";
+import { Navigate } from "react-router-dom";
 import { publishingEntryRedirect } from "../../lib/auth-navigation";
-import brandMark from "../../assets/inmuconnect-mark.png";
+import PublisherRegistration from "./Registration";
 
-export default function Publish() {
-  const { user } = useAuth();
+export default function PostPage() {
+  const { user, isLoading } = useAuth();
   const redirect = user ? publishingEntryRedirect(user.role) : null;
   if (redirect) return <Navigate to={redirect} replace />;
-  const registrationPath = user?.role === "interested" ? "/become-publisher" : "/register";
+  const mode = user?.role === "interested" ? "interested" : "visitor";
+
   return (
     <div className="min-h-screen flex flex-col bg-background">
-      <Header page="/register" />
-      <BotonVolver to="/" />
-      <main className="page-content flex-1 space-y-5">
-        <img src={brandMark} alt="" width={48} height={48} className="size-12 dark:rounded-sm dark:bg-white" />
-        <div className="space-y-2">
-          <h1 className="text-3xl font-bold">Publicá tu propiedad</h1>
-          <p className="text-lg text-muted-foreground">¿Tenés una inmobiliaria o sos propietario?</p>
-        </div>
-        <Button asChild className="h-auto min-h-12 whitespace-normal">
-          <Link to={registrationPath}>
-            {user ? "Quiero publicar propiedades" : "Regístrate ahora y comienza"}
-          </Link>
-        </Button>
+      <Header page="/post" hidePublish />
+      <div className="mx-auto w-full max-w-4xl">
+        <BotonVolver to={mode === "interested" ? "/profile" : "/"} />
+      </div>
+      <main className="page-content mx-auto max-w-4xl flex-1">
+        {isLoading ? <FormSkeleton label="Cargando el formulario..." /> : <PublisherRegistration key={mode} mode={mode} />}
       </main>
 
       <footer className="bg-muted py-6 px-4 mt-12">

@@ -229,7 +229,7 @@ export default function AuthModals({ triggerVariant = "default" }: { triggerVari
                 <UserForm role="interested" withPassword guided submitLabel="Crear cuenta" onSubmit={submitRegister} isSubmitting={isSubmitting} formError={formError} serverErrors={serverErrors} />
                 <div className="text-center text-sm space-y-2">
                   <Button variant="link" className="h-auto p-0" onClick={() => changeDialog("login")}>Ya tengo cuenta: iniciar sesión</Button>
-                  <p><Link className="text-foreground underline underline-offset-4" to="/register" onClick={() => changeDialog(null)}>Quiero registrarme para publicar</Link></p>
+                  <p><Link className="text-foreground underline underline-offset-4" to="/post" onClick={() => changeDialog(null)}>Quiero registrarme para publicar</Link></p>
                 </div>
               </> : null}
             </>

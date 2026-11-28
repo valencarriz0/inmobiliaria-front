@@ -615,7 +615,8 @@
   color: #23754d;
 }
 
-.publisher-status.is-paused {
+.publisher-status.is-paused,
+.publisher-status.is-pending {
   background: #ffedc4;
   color: #95641c;
 }

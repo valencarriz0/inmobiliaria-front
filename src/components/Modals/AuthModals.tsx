@@ -216,9 +216,7 @@ export default function AuthModals({ triggerVariant = "default" }: { triggerVari
                     value={loginValues.password}
                     onChange={(event) => updateLoginField("password", event.target.value)}
                   />
-                  <FieldError id={loginWarningId} className="rounded-md border border-destructive/25 bg-destructive/10 px-3 py-2 [--destructive:#9b3f3f] dark:[--destructive:#f7dddd]">
-                    {loginWarning}
-                  </FieldError>
+                  <FieldError id={loginWarningId} variant="banner">{loginWarning}</FieldError>
                   <div className="flex flex-col items-center gap-2 text-sm text-muted-foreground">
                     <Button type="button" variant="link" className="p-0 h-auto text-xs" onClick={() => changeDialog("forgot-password")}>Olvidé mi contraseña</Button>
                     <p>¿No estás registrado? <Button type="button" variant="link" className="p-0 h-auto text-xs text-foreground" onClick={() => changeDialog("register")}>Registrate aquí</Button></p>

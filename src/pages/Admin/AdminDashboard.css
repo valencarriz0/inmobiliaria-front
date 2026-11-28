@@ -85,12 +85,6 @@
   background: color-mix(in srgb, var(--primary) 52%, var(--background));
 }
 
-.publisher-status.is-disabled,
-.admin-application-status.is-rejected {
-  background: #f7dddd;
-  color: #9b3f3f;
-}
-
 .admin-disable-user-action {
   --destructive: #9b3f3f;
 }

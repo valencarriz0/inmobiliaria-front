@@ -189,11 +189,13 @@
 }
 
 .publisher-tab:hover,
-.publisher-tab.is-selected {
+.publisher-tab.is-selected,
+.publisher-tab[data-state="active"] {
   color: #1b2018;
 }
 
-.publisher-tab.is-selected::after {
+.publisher-tab.is-selected::after,
+.publisher-tab[data-state="active"]::after {
   background: #cafa41;
 }
 
@@ -616,6 +618,12 @@
 .publisher-status.is-paused {
   background: #ffedc4;
   color: #95641c;
+}
+
+.publisher-status.is-disabled,
+.publisher-status.is-rejected {
+  background: #f7dddd;
+  color: #9b3f3f;
 }
 
 .publisher-operation-badge {

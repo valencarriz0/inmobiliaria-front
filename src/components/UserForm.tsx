@@ -13,6 +13,7 @@ interface UserFormProps {
   initialUser?: AuthUser;
   withPassword?: boolean;
   readOnlyEmail?: boolean;
+  emailField?: "editable" | "hidden";
   publisherFields?: boolean;
   submitLabel: string;
   onSubmit: (values: UserFormValues) => void | boolean | Promise<void | boolean>;
@@ -28,10 +29,14 @@ const registrationSteps = [
   { title: "Tu cuenta", description: "Correo y contraseña" },
 ] as const;
 
-export default function UserForm({ role, initialUser, withPassword = false, readOnlyEmail = false, publisherFields = false, submitLabel, onSubmit, onCancel, isSubmitting = false, formError, serverErrors = {}, guided = false }: UserFormProps) {
+export default function UserForm({ role, initialUser, withPassword = false, readOnlyEmail = false, emailField = "editable", publisherFields = false, submitLabel, onSubmit, onCancel, isSubmitting = false, formError, serverErrors = {}, guided = false }: UserFormProps) {
   const [values, setValues] = useState(() => createUserFormValues(initialUser));
   const [step, setStep] = useState(0);
-  const { errors, fieldProps, errorId, validateForm, touch } = useFormValidation(() => validateUserForm(values, role, withPassword, publisherFields));
+  const { errors, fieldProps, errorId, validateForm, touch } = useFormValidation(() => {
+    const errors = validateUserForm(values, role, withPassword, publisherFields);
+    if (emailField === "hidden") errors.email = undefined;
+    return errors;
+  });
   const publisher = publisherFields;
   const agency = publisher && values.publisherType === "agency";
 
@@ -99,8 +104,8 @@ export default function UserForm({ role, initialUser, withPassword = false, read
       </div>}
       {!guided && <>
       {agency && input("agencyName", "Nombre / Razón social de la inmobiliaria", { autoComplete: "organization" })}
-      {input("email", "Correo electrónico", { type: "email", autoComplete: "email", readOnly: readOnlyEmail })}
-      {readOnlyEmail && <p className="text-xs text-muted-foreground">El correo de tu cuenta no se modifica desde este formulario.</p>}
+      {emailField !== "hidden" && input("email", "Correo electrónico", { type: "email", autoComplete: "email", readOnly: readOnlyEmail })}
+      {emailField !== "hidden" && readOnlyEmail && <p className="text-xs text-muted-foreground">El correo de tu cuenta no se modifica desde este formulario.</p>}
       {input("phone", publisher ? "WhatsApp / teléfono" : "WhatsApp / teléfono (opcional)", { type: "tel", autoComplete: "tel", required: publisher })}
       {publisher && input("taxId", agency ? "CUIT fiscal con el que opera la inmobiliaria" : "CUIT/CUIL del propietario", { inputMode: "numeric", placeholder: "20-12345678-9" })}
       {withPassword && <div className="space-y-4">

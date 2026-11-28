@@ -3,6 +3,7 @@ import type { StatisticsPeriod } from "../lib/statistics";
 import type { PublicationActivity, PublisherPropertyDto, PropertyHistoryEntry } from "./publisher-property";
 export interface Pagination { page: number; limit: number; total: number; totalPages: number; }
 export interface AdminUser { id: string; firstName: string; lastName: string; email: string; phone: string | null; role: "interested" | "publisher"; accountStatus: "active" | "disabled"; createdAt: string; }
+export type AdminUserSort = "recent" | "oldest" | "alphabetical";
 export interface AdminProperty extends PublisherPropertyDto { publisherId: string; operationType: OperationType; currency: Currency; publicationStatus: "active" | "paused" | "deleted"; }
 export interface AdminPropertyDetailResponse {
   property: AdminProperty;

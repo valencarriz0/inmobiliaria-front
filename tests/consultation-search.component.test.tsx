@@ -47,6 +47,7 @@ const anotherConsultation: Consultation = {
   ...consultation,
   id: "consultation-2",
   propertyId: "property-2",
+  createdAt: "2026-10-21T12:00:00Z",
   firstName: "Diego",
   lastName: "Ruiz",
   email: "diego@example.com",
@@ -74,6 +75,13 @@ it("filtra las consultas enviadas por ubicación y mensaje, y permite limpiar la
   const user = userEvent.setup();
   renderPage("/activity");
   const search = await screen.findByRole("searchbox", { name: "Buscar consultas enviadas" });
+  expect(screen.getAllByRole("heading", { name: /^Consulta por/ }).map(({ textContent }) => textContent)).toEqual([
+    "Consulta por Departamento céntrico", "Consulta por Casa con patio",
+  ]);
+  screen.getByRole("combobox", { name: "Ordenar consultas enviadas" }).focus();
+  await user.keyboard("{Enter}");
+  await user.click(await screen.findByRole("option", { name: "Más antiguas" }));
+  expect(screen.getAllByRole("heading", { name: /^Consulta por/ })[0].textContent).toBe("Consulta por Casa con patio");
 
   await user.type(search, "CORDOBA credito");
   expect(screen.getByText("Consulta por Casa con patio")).toBeTruthy();
@@ -94,6 +102,11 @@ it("filtra las consultas recibidas por nombre y correo y mantiene la acción par
   const user = userEvent.setup();
   renderPage("/dashboard?tab=consultations");
   const search = await screen.findByRole("searchbox", { name: "Buscar consultas recibidas" });
+  expect(screen.getAllByRole("article")[0].textContent).toContain("Diego Ruiz");
+  screen.getByRole("combobox", { name: "Ordenar consultas recibidas" }).focus();
+  await user.keyboard("{Enter}");
+  await user.click(await screen.findByRole("option", { name: "Nuevas primero" }));
+  expect(screen.getAllByRole("article")[0].textContent).toContain("Ana Pérez");
 
   await user.type(search, "ana perez");
   expect(screen.getByText("Ana Pérez")).toBeTruthy();
@@ -103,6 +116,7 @@ it("filtra las consultas recibidas por nombre y correo y mantiene la acción par
   await waitFor(() => expect(screen.queryByText("Nueva")).toBeNull());
 
   await user.clear(search);
+  expect(screen.getAllByRole("article")[0].textContent).toContain("Diego Ruiz");
   await user.type(search, "diego@");
   expect(screen.getByText("Diego Ruiz")).toBeTruthy();
   expect(screen.queryByText("Ana Pérez")).toBeNull();

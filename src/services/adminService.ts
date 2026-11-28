@@ -1,6 +1,6 @@
 import { apiRequest } from "./api.ts";
 import { getAuthToken } from "./authStorage.ts";
-import type { AdminProperty, AdminPropertyDetailResponse, AdminPropertySort, AdminPropertyUpdate, AdminStatistics, AdminStatisticsPeriod, AdminUser, Pagination, PropertyHistoryEntry } from "../types/admin.ts";
+import type { AdminProperty, AdminPropertyDetailResponse, AdminPropertySort, AdminPropertyUpdate, AdminStatistics, AdminStatisticsPeriod, AdminUser, AdminUserSort, Pagination, PropertyHistoryEntry } from "../types/admin.ts";
 
 const options = () => ({ token: getAuthToken() });
 function query(values: Record<string, string | undefined>) {
@@ -10,7 +10,7 @@ function query(values: Record<string, string | undefined>) {
 }
 
 export const adminService = {
-  users: (filters: { id?: string; q?: string; role?: string; status?: string; page?: string; limit?: string } = {}, signal?: AbortSignal) => apiRequest<{ users: AdminUser[]; pagination: Pagination }>(`/admin/users${query(filters)}`, { ...options(), signal }),
+  users: (filters: { id?: string; q?: string; role?: string; status?: string; sort?: AdminUserSort; page?: string; limit?: string } = {}, signal?: AbortSignal) => apiRequest<{ users: AdminUser[]; pagination: Pagination }>(`/admin/users${query(filters)}`, { ...options(), signal }),
   updateUser: (id: string, body: { firstName?: string; lastName?: string; phone?: string | null }) => apiRequest<{ user: AdminUser }>(`/admin/users/${id}`, { ...options(), method: "PATCH", body }),
   disableUser: (id: string) => apiRequest<{ user: AdminUser }>(`/admin/users/${id}/disable`, { ...options(), method: "PATCH" }),
   reactivateUser: (id: string) => apiRequest<{ user: AdminUser }>(`/admin/users/${id}/reactivate`, { ...options(), method: "PATCH" }),

@@ -3,6 +3,7 @@ import { Button } from "./ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
 import { cn } from "../lib/utils";
 import { SearchTextInput } from "./SearchTextInput";
+import SortControl from "./SortControl";
 
 export function PublicationSearchForm({ label, children, advanced, columns, onClear }: {
   label: string;
@@ -54,18 +55,7 @@ export function PublicationResultsBar<T extends string>({ summary, sort, options
 }) {
   return <div className="my-4 flex flex-wrap items-center justify-between gap-3">
     <p role="status" className="text-sm text-muted-foreground">{summary}</p>
-    <div className="flex flex-wrap items-center gap-3">
-      <span className="text-sm text-muted-foreground">Ordenar por</span>
-      <Select value={sort} onValueChange={(value) => {
-        const option = options.find(([key]) => key === value);
-        if (option) onSort(option[0]);
-      }}>
-        <SelectTrigger aria-label="Ordenar publicaciones" className="w-44"><SelectValue /></SelectTrigger>
-        <SelectContent align="end">
-          {options.map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}
-        </SelectContent>
-      </Select>
-    </div>
+    <SortControl label="Ordenar publicaciones" value={sort} options={options} onChange={onSort} />
   </div>;
 }
 

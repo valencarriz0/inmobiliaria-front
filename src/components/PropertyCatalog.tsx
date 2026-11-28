@@ -7,12 +7,12 @@ import type { PropertySearchFilters, PropertySearchValues } from "../types/prope
 import PropertyList from "./PropertyList";
 import SearchBar from "./SearchBar";
 import { Button } from "./ui/button";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
+import SortControl from "./SortControl";
 import RecentProperties from "./RecentProperties";
 import { searchAlertService } from "../services/searchAlertService";
 import { PropertyGridSkeleton } from "./LoadingSkeletons";
 
-const sortLabels: Record<PublicPropertySort, string> = { newest: "Más recientes", price_asc: "Precio: menor a mayor", price_desc: "Precio: mayor a menor" };
+const sortOptions = [["newest", "Más recientes"], ["price_asc", "Precio: menor a mayor"], ["price_desc", "Precio: mayor a menor"]] as const;
 
 export default function PropertyCatalog({ loggedIn = false }: { loggedIn?: boolean }) {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -46,15 +46,7 @@ export default function PropertyCatalog({ loggedIn = false }: { loggedIn?: boole
               : <>
                 <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
                   <p role="status" className="text-muted-foreground">{loading ? "Actualizando propiedades…" : `${pagination.total} ${pagination.total === 1 ? "propiedad encontrada" : "propiedades encontradas"}`}</p>
-                  <div className="flex items-center gap-3">
-                    <span className="text-sm text-muted-foreground">Ordenar por</span>
-                    <Select value={filters.sort ?? "newest"} onValueChange={(value) => changeSort(value as PublicPropertySort)}>
-                      <SelectTrigger aria-label="Ordenar propiedades" className="w-44"><SelectValue /></SelectTrigger>
-                      <SelectContent align="end">
-                        {(Object.keys(sortLabels) as PublicPropertySort[]).map((sort) => <SelectItem key={sort} value={sort}>{sortLabels[sort]}</SelectItem>)}
-                      </SelectContent>
-                    </Select>
-                  </div>
+                  <SortControl label="Ordenar propiedades" value={filters.sort ?? "newest"} options={sortOptions} onChange={changeSort} />
                 </div>
                 <PropertyList properties={properties} />
                 {pagination.totalPages > 1 && <nav className="mt-8 flex items-center justify-center gap-3" aria-label="Paginación"><Button variant="outline" onClick={() => changePage(pagination.page - 1)} disabled={loading || pagination.page <= 1}>Anterior</Button><span aria-current="page" className="text-sm text-muted-foreground">Página {pagination.page} de {pagination.totalPages}</span><Button variant="outline" onClick={() => changePage(pagination.page + 1)} disabled={loading || pagination.page >= pagination.totalPages}>Siguiente</Button></nav>}

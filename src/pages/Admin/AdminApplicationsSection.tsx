@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Building2, Check, IdCard, Mail, Phone, UserRound, X } from "lucide-react";
 import { CardListSkeleton } from "../../components/LoadingSkeletons";
+import SortControl from "../../components/SortControl";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "../../components/ui/alert-dialog";
 import { Button } from "../../components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../../components/ui/dialog";
@@ -13,6 +14,8 @@ import { approvePublisherApplication, getAdminPublisherApplications, rejectPubli
 import type { PublisherApplicationStatus, PublisherApplicationWithApplicant } from "../../types/publisher-application";
 
 const statuses: PublisherApplicationStatus[] = ["pending", "approved", "rejected"];
+const sortOptions = [["oldest", "Más antiguas"], ["recent", "Más recientes"]] as const;
+type ApplicationSort = typeof sortOptions[number][0];
 const emptyStatusLabels: Record<PublisherApplicationStatus, string> = { pending: "pendientes", approved: "aprobadas", rejected: "rechazadas" };
 const message = (error: unknown) => error instanceof ApiError ? error.message : "No se pudo completar la operación. Intentá nuevamente.";
 
@@ -22,6 +25,7 @@ function initials(item: PublisherApplicationWithApplicant) {
 
 export function AdminApplicationsSection() {
   const [status, setStatus] = useState<PublisherApplicationStatus>("pending");
+  const [sort, setSort] = useState<ApplicationSort>("oldest");
   const [applications, setApplications] = useState<PublisherApplicationWithApplicant[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -30,6 +34,11 @@ export function AdminApplicationsSection() {
   const [approving, setApproving] = useState<PublisherApplicationWithApplicant | null>(null);
   const [rejecting, setRejecting] = useState<PublisherApplicationWithApplicant | null>(null);
   const [reason, setReason] = useState("");
+
+  const sortedApplications = [...applications].sort((first, second) => {
+    const byOldest = Date.parse(first.createdAt) - Date.parse(second.createdAt);
+    return sort === "oldest" ? byOldest : -byOldest;
+  });
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -82,12 +91,15 @@ export function AdminApplicationsSection() {
   return <section className="admin-management-panel admin-applications-panel" aria-labelledby="admin-applications-title">
     <div className="publisher-panel-heading">
       <div><h2 id="admin-applications-title">Revisión de solicitudes</h2><p>Altas para propietarios e inmobiliarias</p></div>
-      <div className="publisher-listing-sort-control admin-application-filter">
-        <label htmlFor="admin-application-status">Estado</label>
-        <Select value={status} onValueChange={(value) => { setStatus(value as PublisherApplicationStatus); setNotice(""); }}>
-          <SelectTrigger id="admin-application-status" aria-label="Filtrar solicitudes por estado"><SelectValue /></SelectTrigger>
-          <SelectContent>{statuses.map((value) => <SelectItem key={value} value={value}>{publisherApplicationStatusLabels[value]}</SelectItem>)}</SelectContent>
-        </Select>
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="publisher-listing-sort-control admin-application-filter">
+          <label htmlFor="admin-application-status">Estado</label>
+          <Select value={status} onValueChange={(value) => { setStatus(value as PublisherApplicationStatus); setNotice(""); }}>
+            <SelectTrigger id="admin-application-status" aria-label="Filtrar solicitudes por estado"><SelectValue /></SelectTrigger>
+            <SelectContent>{statuses.map((value) => <SelectItem key={value} value={value}>{publisherApplicationStatusLabels[value]}</SelectItem>)}</SelectContent>
+          </Select>
+        </div>
+        {applications.length > 0 && <SortControl label="Ordenar solicitudes" value={sort} options={sortOptions} onChange={setSort} />}
       </div>
     </div>
 
@@ -96,7 +108,7 @@ export function AdminApplicationsSection() {
     {loading ? <CardListSkeleton label="Cargando solicitudes..." variant="consultations" count={3} /> : !error && applications.length === 0 ? (
       <div className="publisher-empty-state" role="status"><UserRound size={22} /><span>No hay solicitudes {emptyStatusLabels[status]}.</span></div>
     ) : !error && <div className="publisher-consultation-list admin-application-list">
-      {applications.map((item) => <article className={`publisher-consultation-card admin-application-card ${item.status === "pending" ? "is-new" : ""}`} key={item.id}>
+      {sortedApplications.map((item) => <article className={`publisher-consultation-card admin-application-card ${item.status === "pending" ? "is-new" : ""}`} key={item.id}>
         <div className="publisher-consultation-topline">
           <span className="publisher-avatar" aria-hidden="true">{initials(item)}</span>
           <div className="publisher-consultation-heading">

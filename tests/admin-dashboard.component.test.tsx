@@ -70,8 +70,14 @@ describe("diseño del panel administrador", () => {
 
   it("integra publicaciones, usuarios y solicitudes como tabs con acceso directo", async () => {
     propertiesMock.mockResolvedValue({ properties: [], pagination: { total: 0 } });
-    usersMock.mockResolvedValue({ users: [adminUser], pagination: { total: 1 } });
-    applicationsMock.mockResolvedValue({ applications: [{ id: "a1", userId: "u1", publisherType: "individual", taxId: "20123456789", agencyName: null, phone: "2215551212", status: "pending", reviewedAt: null, reviewedBy: null, rejectionReason: null, createdAt: "2026-02-10T12:00:00Z", updatedAt: "2026-02-10T12:00:00Z", applicant: { id: "u1", firstName: "Ana", lastName: "Pérez", email: "ana@example.com", phone: "2215551212", role: "interested", accountStatus: "active" } }] });
+    const otherUser = { ...adminUser, id: "u2", firstName: "Bruno", lastName: "Acosta" };
+    usersMock.mockResolvedValueOnce({ users: [adminUser, otherUser], pagination: { total: 2 } })
+      .mockResolvedValueOnce({ users: [otherUser, adminUser], pagination: { total: 2 } });
+    const application = { id: "a1", userId: "u1", publisherType: "individual", taxId: "20123456789", agencyName: null, phone: "2215551212", status: "pending", reviewedAt: null, reviewedBy: null, rejectionReason: null, createdAt: "2026-02-10T12:00:00Z", updatedAt: "2026-02-10T12:00:00Z", applicant: adminUser };
+    applicationsMock.mockResolvedValue({ applications: [
+      { ...application, id: "a2", userId: "u2", createdAt: "2026-02-11T12:00:00Z", applicant: otherUser },
+      application,
+    ] });
     const user = userEvent.setup();
     const { container } = render(<MemoryRouter initialEntries={["/admin?tab=users"]}><AdminDashboard /></MemoryRouter>);
 
@@ -80,11 +86,21 @@ describe("diseño del panel administrador", () => {
     expect(screen.getByText("Ana Pérez").closest(".admin-user-card")).toBeTruthy();
     expect(propertiesMock).not.toHaveBeenCalled();
     expect(statisticsMock).not.toHaveBeenCalled();
+    screen.getByRole("combobox", { name: "Ordenar usuarios" }).focus();
+    await user.keyboard("{Enter}");
+    await user.click(await screen.findByRole("option", { name: "Apellido de A a Z" }));
+    expect(usersMock).toHaveBeenLastCalledWith({ page: "1", limit: "20", sort: "alphabetical" }, expect.any(AbortSignal));
+    expect((await screen.findAllByRole("article"))[0].textContent).toContain("Bruno Acosta");
 
     await user.click(screen.getByRole("tab", { name: "Solicitudes de publicadores" }));
     expect(screen.getByRole("tab", { name: "Solicitudes de publicadores" }).getAttribute("aria-selected")).toBe("true");
     expect((await screen.findByText("Ana Pérez")).closest(".admin-application-card")).toBeTruthy();
     expect(applicationsMock).toHaveBeenCalledWith("pending");
+    expect(screen.getAllByRole("article")[0].textContent).toContain("Ana Pérez");
+    screen.getByRole("combobox", { name: "Ordenar solicitudes" }).focus();
+    await user.keyboard("{Enter}");
+    await user.click(await screen.findByRole("option", { name: "Más recientes" }));
+    expect(screen.getAllByRole("article")[0].textContent).toContain("Bruno Acosta");
 
     await user.click(screen.getByRole("tab", { name: "Publicaciones" }));
     expect(screen.getByRole("tab", { name: "Publicaciones" }).getAttribute("aria-selected")).toBe("true");
@@ -144,7 +160,10 @@ describe("diseño del panel administrador", () => {
       pendingRequests: [{ daysAgo: 28, pending: 3, delayed: 1 }, { daysAgo: 0, pending: 9, delayed: 2 }],
       publisherActivation: { evaluated: 6, published: 3, rate: 50, change: 25 },
       consultations: { viewed: 5, consulted: 2, rate: 40, change: -10 },
-      cities: [{ cityId: "c1", city: "Rafaela", province: "Santa Fe", viewed: 5, consulted: 2, rate: 40 }],
+      cities: [
+        { cityId: "c1", city: "Rafaela", province: "Santa Fe", viewed: 5, consulted: 2, rate: 40 },
+        { cityId: "c2", city: "Rosario", province: "Santa Fe", viewed: 10, consulted: 3, rate: 30 },
+      ],
     };
     statisticsMock.mockResolvedValueOnce(statistics).mockResolvedValueOnce({
       ...statistics,
@@ -170,6 +189,15 @@ describe("diseño del panel administrador", () => {
     expect(screen.getByText("3 de 6 altas evaluables")).toBeTruthy();
     const cityTable = screen.getByRole("table", { name: "Publicaciones con consultas por ciudad" });
     expect(within(cityTable).getByRole("row", { name: /Rafaela 5 2 40%/ })).toBeTruthy();
+    const citySort = screen.getByRole("combobox", { name: "Ordenar estadísticas por ciudad" });
+    citySort.focus();
+    await user.keyboard("{Enter}");
+    await user.click(await screen.findByRole("option", { name: "Más con consultas" }));
+    expect(within(cityTable).getAllByRole("rowheader").map(({ textContent }) => textContent)).toEqual(["Rosario", "Rafaela"]);
+    citySort.focus();
+    await user.keyboard("{Enter}");
+    await user.click(await screen.findByRole("option", { name: "Mayor porcentaje" }));
+    expect(within(cityTable).getAllByRole("rowheader").map(({ textContent }) => textContent)).toEqual(["Rafaela", "Rosario"]);
     expect(screen.getByTitle("+25 p.p. respecto al período anterior").querySelector(".lucide-arrow-up-right")).toBeTruthy();
     expect(screen.getByTitle("−10 p.p. respecto al período anterior").querySelector(".lucide-arrow-down-right")).toBeTruthy();
 

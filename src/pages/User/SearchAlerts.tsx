@@ -4,6 +4,7 @@ import { Bell, MoreVertical, Pause, Pencil, Play, Search, Trash2 } from "lucide-
 import ActivityCard from "../../components/ActivityCard";
 import PropertyLocationCombobox from "../../components/PropertyLocationCombobox";
 import { CardListSkeleton } from "../../components/LoadingSkeletons";
+import SortControl from "../../components/SortControl";
 import { Button } from "../../components/ui/button";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "../../components/ui/alert-dialog";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../../components/ui/dialog";
@@ -20,6 +21,8 @@ import type { PropertySearchFilters, PropertySearchValues } from "../../types/pr
 
 const priceFormatter = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 0 });
 const defaultAlertName = "Alerta de búsqueda";
+const sortOptions = [["recent", "Más recientes"], ["active", "Activas primero"], ["name", "Nombre de A a Z"]] as const;
+type AlertSort = typeof sortOptions[number][0];
 
 function alertSearchPath(alert: SearchAlert) {
   const filters: PropertySearchFilters = {
@@ -146,6 +149,7 @@ function Editor({ alert, close, saved }: { alert: SearchAlert | null; close: () 
 }
 export default function SearchAlerts() {
   const [alerts, setAlerts] = useState<SearchAlert[]>([]);
+  const [sort, setSort] = useState<AlertSort>("recent");
   const [editing, setEditing] = useState<SearchAlert | null>(null);
   const [deleting, setDeleting] = useState<SearchAlert | null>(null);
   const [deletingInProgress, setDeletingInProgress] = useState(false);
@@ -155,6 +159,13 @@ export default function SearchAlerts() {
   const [notice, setNotice] = useState<{ message: string; isError: boolean } | null>(null);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [retry, setRetry] = useState(0);
+
+  const sortedAlerts = [...alerts].sort((first, second) => {
+    const byRecent = Date.parse(second.createdAt) - Date.parse(first.createdAt);
+    if (sort === "active") return Number(second.isActive) - Number(first.isActive) || byRecent;
+    if (sort === "name") return (first.name || defaultAlertName).localeCompare(second.name || defaultAlertName, "es-AR") || byRecent;
+    return byRecent;
+  });
 
   useEffect(() => {
     let active = true;
@@ -207,6 +218,7 @@ export default function SearchAlerts() {
           <h1>Mis alertas</h1>
           <p>Administrá los criterios de las propiedades que querés recibir</p>
         </div>
+        {!loading && !error && alerts.length > 0 && <SortControl label="Ordenar alertas" value={sort} options={sortOptions} onChange={setSort} />}
       </div>
       {notice && <p role={notice.isError ? "alert" : "status"} className="mb-4 text-sm text-foreground">{notice.message}</p>}
       {loading ? <CardListSkeleton label="Cargando alertas..." variant="alerts" count={2} /> : error ? (
@@ -216,7 +228,7 @@ export default function SearchAlerts() {
         </div>
       ) : alerts.length ? (
         <div className="grid content-start gap-4">
-          {alerts.map((alert) => {
+          {sortedAlerts.map((alert) => {
             const price = alertPriceLabel(alert);
             const criteriaParts = [
               alert.operationType && OPERATION_TYPES[alert.operationType],

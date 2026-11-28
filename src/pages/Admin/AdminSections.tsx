@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CalendarDays, Mail, MoreVertical, Pencil, Phone, UserCheck, UserX, UsersRound } from "lucide-react";
 import { CardListSkeleton } from "../../components/LoadingSkeletons";
+import SortControl from "../../components/SortControl";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "../../components/ui/alert-dialog";
 import { Button } from "../../components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../../components/ui/dialog";
@@ -9,11 +10,12 @@ import { FieldError } from "../../components/ui/field-error";
 import { Input } from "../../components/ui/input";
 import { Label } from "../../components/ui/label";
 import { adminService } from "../../services/adminService";
-import type { AdminUser } from "../../types/admin";
+import type { AdminUser, AdminUserSort } from "../../types/admin";
 
 const errorMessage = (error: unknown) => error instanceof Error ? error.message : "No se pudo completar la operación.";
 const roleLabels: Record<AdminUser["role"], string> = { interested: "Interesado", publisher: "Publicador" };
 const dateFormat = new Intl.DateTimeFormat("es-AR", { day: "2-digit", month: "short", year: "numeric" });
+const sortOptions = [["recent", "Más recientes"], ["oldest", "Más antiguas"], ["alphabetical", "Apellido de A a Z"]] as const;
 
 function initials(user: AdminUser) {
   return `${user.firstName.charAt(0)}${user.lastName.charAt(0)}`.toUpperCase();
@@ -21,6 +23,8 @@ function initials(user: AdminUser) {
 
 export function AdminUsersSection() {
   const [users, setUsers] = useState<AdminUser[]>([]);
+  const [sort, setSort] = useState<AdminUserSort>("recent");
+  const [retry, setRetry] = useState(0);
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState<AdminUser | null>(null);
   const [disabling, setDisabling] = useState<AdminUser | null>(null);
@@ -31,19 +35,17 @@ export function AdminUsersSection() {
   const menuTriggers = useRef(new Map<string, HTMLButtonElement>());
   const disableMenuTrigger = useRef<HTMLButtonElement | undefined>(undefined);
 
-  const load = useCallback(async () => {
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
     setLoading(true);
     setError("");
-    try {
-      setUsers((await adminService.users({ page: "1", limit: "20" })).users);
-    } catch (reason) {
-      setError(errorMessage(reason));
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => { void load(); }, [load]);
+    void adminService.users({ page: "1", limit: "20", sort }, signal)
+      .then((result) => { if (!signal.aborted) setUsers(result.users); })
+      .catch((reason: unknown) => { if (!signal.aborted) setError(errorMessage(reason)); })
+      .finally(() => { if (!signal.aborted) setLoading(false); });
+    return () => controller.abort();
+  }, [sort, retry]);
 
   const openEditor = (user: AdminUser) => {
     setEditError("");
@@ -62,6 +64,7 @@ export function AdminUsersSection() {
       });
       setUsers((items) => items.map((item) => item.id === result.user.id ? result.user : item));
       setEditing(null);
+      if (sort === "alphabetical") setRetry((value) => value + 1);
     } catch (reason) {
       setEditError(errorMessage(reason));
     } finally {
@@ -91,9 +94,10 @@ export function AdminUsersSection() {
   return <section className="admin-management-panel admin-users-panel" aria-labelledby="admin-users-title">
     <div className="publisher-panel-heading">
       <div><h2 id="admin-users-title">Gestión de cuentas</h2><p>Usuarios interesados y publicadores registrados</p></div>
+      {users.length > 0 && <SortControl label="Ordenar usuarios" value={sort} options={sortOptions} onChange={setSort} />}
     </div>
 
-    {error && <div className="publisher-empty-state publisher-consultation-error" role="alert"><span>{error}</span><Button variant="outline" onClick={() => void load()}>Reintentar</Button></div>}
+    {error && <div className="publisher-empty-state publisher-consultation-error" role="alert"><span>{error}</span><Button variant="outline" onClick={() => setRetry((value) => value + 1)}>Reintentar</Button></div>}
     {loading ? <CardListSkeleton label="Cargando usuarios..." variant="listings" count={4} /> : !error && users.length === 0 ? (
       <div className="publisher-empty-state" role="status"><UsersRound size={22} /><span>No hay usuarios para mostrar.</span></div>
     ) : !error && <div className="publisher-listing-list admin-user-list">

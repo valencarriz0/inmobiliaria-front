@@ -6,6 +6,7 @@ import {
 } from "../../components/statistics/StatisticsComponents";
 import { Button } from "../../components/ui/button";
 import { Skeleton, SkeletonStatus } from "../../components/ui/skeleton";
+import SortControl from "../../components/SortControl";
 import { compareRateChange, formatMetricRate, type StatisticsPeriod } from "../../lib/statistics";
 import { adminService } from "../../services/adminService";
 import type { AdminCityConsultations, AdminStatistics } from "../../types/admin";
@@ -13,17 +14,27 @@ import { AdminPendingRequestsChart } from "./AdminPendingRequestsChart";
 import "./AdminStatisticsSection.css";
 
 const number = new Intl.NumberFormat("es-AR");
+const citySortOptions = [["name", "Ciudad de A a Z"], ["consulted", "Más con consultas"], ["rate", "Mayor porcentaje"]] as const;
+type CitySort = typeof citySortOptions[number][0];
 
 function formatRate(rate: number | null) {
   return rate === null ? "Sin datos" : `${formatMetricRate(rate)}%`;
 }
 
-function CityConsultations({ cities }: { cities: AdminCityConsultations[] }) {
+function CityConsultations({ cities, sort, onSort }: { cities: AdminCityConsultations[]; sort: CitySort; onSort: (sort: CitySort) => void }) {
   const cityNameCounts = new Map<string, number>();
   for (const { city } of cities) cityNameCounts.set(city, (cityNameCounts.get(city) ?? 0) + 1);
+  const sortedCities = [...cities].sort((first, second) => {
+    const byName = first.city.localeCompare(second.city, "es-AR") || first.province.localeCompare(second.province, "es-AR");
+    if (sort === "consulted") return second.consulted - first.consulted || byName;
+    if (sort === "rate") return second.rate - first.rate || byName;
+    return byName;
+  });
 
   return <StatisticsPanel className="admin-statistics-cities" aria-labelledby="admin-statistics-cities-title">
-    <StatisticsPanelHeading title="Publicaciones con consultas por ciudad" titleId="admin-statistics-cities-title" />
+    <StatisticsPanelHeading title="Publicaciones con consultas por ciudad" titleId="admin-statistics-cities-title" className="flex flex-wrap items-center justify-between gap-3">
+      {cities.length > 0 && <SortControl label="Ordenar estadísticas por ciudad" value={sort} options={citySortOptions} onChange={onSort} />}
+    </StatisticsPanelHeading>
     <div className="admin-statistics-table-scroll">
       <table aria-labelledby="admin-statistics-cities-title">
         <thead><tr>
@@ -34,7 +45,7 @@ function CityConsultations({ cities }: { cities: AdminCityConsultations[] }) {
         </tr></thead>
         <tbody>
           {cities.length === 0 && <tr><td colSpan={4} className="admin-statistics-empty">No hubo publicaciones con vistas en este período.</td></tr>}
-          {cities.map(({ cityId, city, province, viewed, consulted, rate }) => <tr key={cityId}>
+          {sortedCities.map(({ cityId, city, province, viewed, consulted, rate }) => <tr key={cityId}>
             <th scope="row">{cityNameCounts.get(city) === 1 ? city : `${city}, ${province}`}</th>
             <td>{number.format(viewed)}</td>
             <td>{number.format(consulted)}</td>
@@ -51,7 +62,7 @@ function CityConsultations({ cities }: { cities: AdminCityConsultations[] }) {
 
 function StatisticsContent({ statistics }: { statistics: AdminStatistics }) {
   const current = statistics.pendingRequests.at(-1);
-  const { publisherActivation, consultations, cities } = statistics;
+  const { publisherActivation, consultations } = statistics;
 
   return <>
     <div className="statistics-grid">
@@ -78,12 +89,12 @@ function StatisticsContent({ statistics }: { statistics: AdminStatistics }) {
         </StatisticsMetricCard>
       </div>
     </div>
-    <CityConsultations cities={cities} />
   </>;
 }
 
 export function AdminStatisticsSection() {
   const [period, setPeriod] = useState<StatisticsPeriod>(30);
+  const [citySort, setCitySort] = useState<CitySort>("name");
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<{ data: AdminStatistics } | { error: string }>();
 
@@ -112,6 +123,9 @@ export function AdminStatisticsSection() {
       <Skeleton className="admin-statistics-cities h-36" />
     </SkeletonStatus> : "error" in result ? (
       <StatisticsError message={result.error} onRetry={() => { setResult(undefined); setAttempt((previous) => previous + 1); }} />
-    ) : <StatisticsContent statistics={result.data} />}
+    ) : <>
+      <StatisticsContent statistics={result.data} />
+      <CityConsultations cities={result.data.cities} sort={citySort} onSort={setCitySort} />
+    </>}
   </section>;
 }

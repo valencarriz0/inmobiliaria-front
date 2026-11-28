@@ -89,6 +89,27 @@ describe("Mi actividad", () => {
     expect(await screen.findByText("Activa")).toBeTruthy();
   });
 
+  it("ordena las alertas alfabéticamente y por estado", async () => {
+    services.list.mockResolvedValue({ alerts: [
+      { ...alert, id: "alert-2", name: "Áticos en venta", isActive: false, createdAt: "2026-10-20T12:00:00Z" },
+      alert,
+    ] });
+    const user = userEvent.setup();
+    renderActivity("/activity?tab=alerts");
+
+    const sort = await screen.findByRole("combobox", { name: "Ordenar alertas" });
+    const first = () => screen.getAllByRole("heading", { level: 2 })[0].textContent;
+    expect(first()).toBe("Casas en venta");
+    sort.focus();
+    await user.keyboard("{Enter}");
+    await user.click(await screen.findByRole("option", { name: "Nombre de A a Z" }));
+    expect(first()).toBe("Áticos en venta");
+    sort.focus();
+    await user.keyboard("{Enter}");
+    await user.click(await screen.findByRole("option", { name: "Activas primero" }));
+    expect(first()).toBe("Casas en venta");
+  });
+
   it("confirma la eliminación de una alerta antes de quitarla", async () => {
     const user = userEvent.setup();
     services.remove.mockResolvedValue(undefined);

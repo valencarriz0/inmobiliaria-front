@@ -71,13 +71,16 @@ describe("diseño del panel administrador", () => {
   it("integra publicaciones, usuarios y solicitudes como tabs con acceso directo", async () => {
     propertiesMock.mockResolvedValue({ properties: [], pagination: { total: 0 } });
     const otherUser = { ...adminUser, id: "u2", firstName: "Bruno", lastName: "Acosta" };
+    const rejectedUser = { ...adminUser, id: "u3", firstName: "Carla", lastName: "Sosa" };
     usersMock.mockResolvedValueOnce({ users: [adminUser, otherUser], pagination: { total: 2 } })
       .mockResolvedValueOnce({ users: [otherUser, adminUser], pagination: { total: 2 } });
     const application = { id: "a1", userId: "u1", publisherType: "individual", taxId: "20123456789", agencyName: null, phone: "2215551212", status: "pending", reviewedAt: null, reviewedBy: null, rejectionReason: null, createdAt: "2026-02-10T12:00:00Z", updatedAt: "2026-02-10T12:00:00Z", applicant: adminUser };
-    applicationsMock.mockResolvedValue({ applications: [
-      { ...application, id: "a2", userId: "u2", createdAt: "2026-02-11T12:00:00Z", applicant: otherUser },
+    const applications = [
+      { ...application, id: "a2", userId: "u2", status: "approved", createdAt: "2026-02-11T12:00:00Z", applicant: otherUser },
+      { ...application, id: "a3", userId: "u3", status: "rejected", createdAt: "2026-02-10T13:00:00Z", applicant: rejectedUser },
       application,
-    ] });
+    ];
+    applicationsMock.mockImplementation(async (status) => ({ applications: status === "all" ? applications : applications.filter((item) => item.status === status) }));
     const user = userEvent.setup();
     const { container } = render(<MemoryRouter initialEntries={["/admin?tab=users"]}><AdminDashboard /></MemoryRouter>);
 
@@ -95,12 +98,28 @@ describe("diseño del panel administrador", () => {
     await user.click(screen.getByRole("tab", { name: "Solicitudes de publicadores" }));
     expect(screen.getByRole("tab", { name: "Solicitudes de publicadores" }).getAttribute("aria-selected")).toBe("true");
     expect((await screen.findByText("Ana Pérez")).closest(".admin-application-card")).toBeTruthy();
-    expect(applicationsMock).toHaveBeenCalledWith("pending");
+    expect(applicationsMock).toHaveBeenCalledWith("all", expect.any(AbortSignal));
+    const statusFilter = screen.getByRole("combobox", { name: "Filtrar solicitudes por estado" });
+    expect(statusFilter.textContent).toBe("Todas");
+    expect(screen.getAllByRole("article")).toHaveLength(3);
     expect(screen.getAllByRole("article")[0].textContent).toContain("Ana Pérez");
     screen.getByRole("combobox", { name: "Ordenar solicitudes" }).focus();
     await user.keyboard("{Enter}");
     await user.click(await screen.findByRole("option", { name: "Más recientes" }));
     expect(screen.getAllByRole("article")[0].textContent).toContain("Bruno Acosta");
+
+    statusFilter.focus();
+    await user.keyboard("{Enter}");
+    await user.click(await screen.findByRole("option", { name: "Rechazada" }));
+    expect(applicationsMock).toHaveBeenLastCalledWith("rejected", expect.any(AbortSignal));
+    expect((await screen.findByRole("article")).textContent).toContain("Carla Sosa");
+    expect(screen.queryByRole("button", { name: "Aprobar" })).toBeNull();
+
+    statusFilter.focus();
+    await user.keyboard("{Enter}");
+    await user.click(await screen.findByRole("option", { name: "Todas" }));
+    expect(applicationsMock).toHaveBeenLastCalledWith("all", expect.any(AbortSignal));
+    expect(await screen.findAllByRole("article")).toHaveLength(3);
 
     await user.click(screen.getByRole("tab", { name: "Publicaciones" }));
     expect(screen.getByRole("tab", { name: "Publicaciones" }).getAttribute("aria-selected")).toBe("true");
@@ -212,7 +231,7 @@ describe("diseño del panel administrador", () => {
 
     await user.click(screen.getByRole("link", { name: "Ver solicitudes" }));
     expect(await screen.findByRole("heading", { name: "Revisión de solicitudes" })).toBeTruthy();
-    expect(applicationsMock).toHaveBeenCalledWith("pending");
+    expect(applicationsMock).toHaveBeenCalledWith("all", expect.any(AbortSignal));
   });
 
   it("muestra actividad y nombre del titular en el detalle y los conserva al pausar", async () => {

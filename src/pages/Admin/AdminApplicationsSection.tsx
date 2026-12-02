@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Building2, Check, IdCard, Mail, Phone, UserRound, X } from "lucide-react";
+import ActivityCard from "../../components/ActivityCard";
 import { CardListSkeleton } from "../../components/LoadingSkeletons";
 import SortControl from "../../components/SortControl";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "../../components/ui/alert-dialog";
@@ -11,7 +12,7 @@ import { formatDate } from "../../lib/formatters";
 import { publisherApplicationStatusLabels } from "../../lib/publisher-application";
 import { ApiError } from "../../services/api";
 import { approvePublisherApplication, getAdminPublisherApplications, rejectPublisherApplication } from "../../services/publisherApplicationService";
-import type { PublisherApplicationStatus, PublisherApplicationWithApplicant } from "../../types/publisher-application";
+import type { PublisherApplicationStatus, PublisherApplicationStatusFilter, PublisherApplicationWithApplicant } from "../../types/publisher-application";
 
 const statuses: PublisherApplicationStatus[] = ["pending", "approved", "rejected"];
 const sortOptions = [["oldest", "Más antiguas"], ["recent", "Más recientes"]] as const;
@@ -24,10 +25,11 @@ function initials(item: PublisherApplicationWithApplicant) {
 }
 
 export function AdminApplicationsSection() {
-  const [status, setStatus] = useState<PublisherApplicationStatus>("pending");
+  const [status, setStatus] = useState<PublisherApplicationStatusFilter>("all");
   const [sort, setSort] = useState<ApplicationSort>("oldest");
   const [applications, setApplications] = useState<PublisherApplicationWithApplicant[]>([]);
   const [loading, setLoading] = useState(true);
+  const [reloadKey, setReloadKey] = useState(0);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [resolving, setResolving] = useState<string | null>(null);
@@ -40,19 +42,26 @@ export function AdminApplicationsSection() {
     return sort === "oldest" ? byOldest : -byOldest;
   });
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (signal: AbortSignal) => {
     setLoading(true);
     setError("");
     try {
-      setApplications((await getAdminPublisherApplications(status)).applications);
+      const result = await getAdminPublisherApplications(status, signal);
+      if (!signal.aborted) setApplications(result.applications);
     } catch (err) {
-      setError(message(err));
+      if (!signal.aborted) setError(message(err));
     } finally {
-      setLoading(false);
+      if (!signal.aborted) setLoading(false);
     }
   }, [status]);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    const controller = new AbortController();
+    void load(controller.signal);
+    return () => controller.abort();
+  }, [load, reloadKey]);
+
+  const reload = () => setReloadKey((key) => key + 1);
 
   const approve = async () => {
     if (!approving || resolving) return;
@@ -62,7 +71,7 @@ export function AdminApplicationsSection() {
       await approvePublisherApplication(approving.id);
       setApproving(null);
       setNotice("Solicitud aprobada correctamente.");
-      await load();
+      reload();
     } catch (err) {
       setError(message(err));
     } finally {
@@ -80,7 +89,7 @@ export function AdminApplicationsSection() {
       setRejecting(null);
       setReason("");
       setNotice("Solicitud rechazada correctamente.");
-      await load();
+      reload();
     } catch (err) {
       setError(message(err));
     } finally {
@@ -94,9 +103,12 @@ export function AdminApplicationsSection() {
       <div className="flex flex-wrap items-center gap-3">
         <div className="publisher-listing-sort-control admin-application-filter">
           <label htmlFor="admin-application-status">Estado</label>
-          <Select value={status} onValueChange={(value) => { setStatus(value as PublisherApplicationStatus); setNotice(""); }}>
+          <Select value={status} onValueChange={(value) => { setStatus(value as PublisherApplicationStatusFilter); setNotice(""); }}>
             <SelectTrigger id="admin-application-status" aria-label="Filtrar solicitudes por estado"><SelectValue /></SelectTrigger>
-            <SelectContent>{statuses.map((value) => <SelectItem key={value} value={value}>{publisherApplicationStatusLabels[value]}</SelectItem>)}</SelectContent>
+            <SelectContent>
+              <SelectItem value="all">Todas</SelectItem>
+              {statuses.map((value) => <SelectItem key={value} value={value}>{publisherApplicationStatusLabels[value]}</SelectItem>)}
+            </SelectContent>
           </Select>
         </div>
         {applications.length > 0 && <SortControl label="Ordenar solicitudes" value={sort} options={sortOptions} onChange={setSort} />}
@@ -104,33 +116,34 @@ export function AdminApplicationsSection() {
     </div>
 
     {notice && <p className="admin-success-notice" role="status">{notice}</p>}
-    {error && <div className="publisher-empty-state publisher-consultation-error" role="alert"><span>{error}</span><Button variant="outline" onClick={() => void load()}>Reintentar</Button></div>}
-    {loading ? <CardListSkeleton label="Cargando solicitudes..." variant="consultations" count={3} /> : !error && applications.length === 0 ? (
-      <div className="publisher-empty-state" role="status"><UserRound size={22} /><span>No hay solicitudes {emptyStatusLabels[status]}.</span></div>
-    ) : !error && <div className="publisher-consultation-list admin-application-list">
-      {sortedApplications.map((item) => <article className={`publisher-consultation-card admin-application-card ${item.status === "pending" ? "is-new" : ""}`} key={item.id}>
-        <div className="publisher-consultation-topline">
-          <span className="publisher-avatar" aria-hidden="true">{initials(item)}</span>
-          <div className="publisher-consultation-heading">
-            <strong>{item.applicant.firstName} {item.applicant.lastName}</strong>
-            <time dateTime={item.createdAt}>{formatDate(item.createdAt)}</time>
+    {error && <div className="publisher-empty-state publisher-consultation-error" role="alert"><span>{error}</span><Button variant="outline" onClick={reload}>Reintentar</Button></div>}
+    {loading ? <CardListSkeleton label="Cargando solicitudes..." count={3} /> : !error && applications.length === 0 ? (
+      <div className="publisher-empty-state" role="status"><UserRound size={22} /><span>{status === "all" ? "No hay solicitudes para mostrar." : `No hay solicitudes ${emptyStatusLabels[status]}.`}</span></div>
+    ) : !error && <div className="grid content-start gap-4">
+      {sortedApplications.map((item) => <ActivityCard
+        key={item.id}
+        className="admin-application-card"
+        heading="h3"
+        icon={<span className="text-sm font-semibold">{initials(item)}</span>}
+        title={`${item.applicant.firstName} ${item.applicant.lastName}`}
+        summary={<p className="mt-1 text-sm text-muted-foreground"><time dateTime={item.createdAt}>{formatDate(item.createdAt)}</time></p>}
+        status={<span className={`publisher-status admin-application-status is-${item.status}`}>{publisherApplicationStatusLabels[item.status]}</span>}
+        actions={item.status === "pending" && <>
+          <Button type="button" disabled={resolving === item.id} onClick={() => setApproving(item)}><Check aria-hidden="true" /> Aprobar</Button>
+          <Button type="button" variant="ghost" disabled={resolving === item.id} onClick={() => { setRejecting(item); setReason(""); }}><X aria-hidden="true" /> Rechazar</Button>
+        </>}
+      >
+        <dl className="admin-card-details">
+          <div><dt><Mail size={14} aria-hidden="true" />Email</dt><dd>{item.applicant.email}</dd></div>
+          <div><dt><Phone size={14} aria-hidden="true" />Teléfono</dt><dd>{item.phone}</dd></div>
+          <div>
+            <dt>{item.publisherType === "agency" ? <Building2 size={14} aria-hidden="true" /> : <UserRound size={14} aria-hidden="true" />}Tipo</dt>
+            <dd>{item.publisherType === "agency" ? item.agencyName ?? "Inmobiliaria" : "Propietario particular"}</dd>
           </div>
-          <span className={`publisher-status admin-application-status is-${item.status}`}>{publisherApplicationStatusLabels[item.status]}</span>
-        </div>
-
-        <div className="admin-application-details">
-          <span><Mail size={15} aria-hidden="true" /><span><small>Email</small>{item.applicant.email}</span></span>
-          <span><Phone size={15} aria-hidden="true" /><span><small>Teléfono</small>{item.phone}</span></span>
-          <span>{item.publisherType === "agency" ? <Building2 size={15} aria-hidden="true" /> : <UserRound size={15} aria-hidden="true" />}<span><small>Tipo</small>{item.publisherType === "agency" ? item.agencyName ?? "Inmobiliaria" : "Propietario particular"}</span></span>
-          <span><IdCard size={15} aria-hidden="true" /><span><small>CUIT/CUIL</small>{item.taxId}</span></span>
-        </div>
-
-        {item.rejectionReason && <p className="admin-application-reason"><X size={14} aria-hidden="true" /><span><strong>Motivo del rechazo</strong>{item.rejectionReason}</span></p>}
-        {item.status === "pending" && <div className="publisher-consultation-actions admin-application-actions">
-          <Button type="button" size="sm" disabled={resolving === item.id} onClick={() => setApproving(item)}><Check aria-hidden="true" />Aprobar</Button>
-          <button className="publisher-consultation-action is-subtle" type="button" disabled={resolving === item.id} onClick={() => { setRejecting(item); setReason(""); }}><X size={14} aria-hidden="true" />Rechazar</button>
-        </div>}
-      </article>)}
+          <div><dt><IdCard size={14} aria-hidden="true" />CUIT/CUIL</dt><dd>{item.taxId}</dd></div>
+        </dl>
+        {item.rejectionReason && <dl className="admin-card-details"><div><dt>Motivo del rechazo</dt><dd className="whitespace-pre-wrap">{item.rejectionReason}</dd></div></dl>}
+      </ActivityCard>)}
     </div>}
 
     <AlertDialog open={Boolean(approving)} onOpenChange={(open) => { if (!open && !resolving) setApproving(null); }}>

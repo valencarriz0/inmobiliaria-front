@@ -3,7 +3,7 @@ import type {
   PublicPublisherApplicationResponse,
   PublisherApplication,
   PublisherApplicationInput,
-  PublisherApplicationStatus,
+  PublisherApplicationStatusFilter,
   PublisherApplicationWithApplicant,
 } from "../types/publisher-application";
 import { apiRequest } from "./api.ts";
@@ -46,8 +46,8 @@ export function getMyPublisherApplication() {
   return authorizedRequest<{ application: PublisherApplication | null }>("/publisher-applications/me");
 }
 
-export function getAdminPublisherApplications(status: PublisherApplicationStatus) {
-  return authorizedRequest<{ applications: PublisherApplicationWithApplicant[] }>(`/admin/publisher-applications?status=${encodeURIComponent(status)}`);
+export function getAdminPublisherApplications(status: PublisherApplicationStatusFilter, signal?: AbortSignal) {
+  return authorizedRequest<{ applications: PublisherApplicationWithApplicant[] }>(`/admin/publisher-applications?status=${encodeURIComponent(status)}`, { signal });
 }
 
 export function approvePublisherApplication(id: string) {

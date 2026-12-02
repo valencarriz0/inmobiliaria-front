@@ -2,6 +2,7 @@ import type { AccountStatus, AuthUser, UserRole } from "./user";
 
 export type PublisherType = "individual" | "agency";
 export type PublisherApplicationStatus = "pending" | "approved" | "rejected";
+export type PublisherApplicationStatusFilter = "all" | PublisherApplicationStatus;
 
 export interface PublisherApplication {
   id: string;

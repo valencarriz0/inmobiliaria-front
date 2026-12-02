@@ -7,17 +7,21 @@ type ActivityCardProps = {
   summary?: ReactNode;
   status?: ReactNode;
   children?: ReactNode;
-  actions: ReactNode;
+  actions?: ReactNode;
   compact?: boolean;
+  heading?: "h2" | "h3";
+  className?: string;
 };
 
-export default function ActivityCard({ icon, title, summary, status, children, actions, compact = false }: ActivityCardProps) {
-  const Heading = compact ? "h3" : "h2";
-
+export default function ActivityCard({
+  icon, title, summary, status, children, actions, compact = false,
+  heading: Heading = compact ? "h3" : "h2", className,
+}: ActivityCardProps) {
   return (
     <article className={cn(
       "min-w-0 rounded-[var(--tab-card-radius)] border border-border bg-background shadow-[0_3px_14px_rgba(23,23,23,0.04)]",
       compact ? "p-4" : "p-5 sm:p-6",
+      className,
     )}>
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex min-w-0 flex-1 items-start gap-3">
@@ -32,9 +36,11 @@ export default function ActivityCard({ icon, title, summary, status, children, a
         {status}
       </div>
       {children}
-      <div className={cn("flex flex-wrap items-center justify-between gap-3 border-t border-border", compact ? "mt-4 pt-3" : "mt-5 pt-4")}>
-        {actions}
-      </div>
+      {actions && (
+        <div className={cn("flex flex-wrap items-center justify-between gap-3 border-t border-border", compact ? "mt-4 pt-3" : "mt-5 pt-4")}>
+          {actions}
+        </div>
+      )}
     </article>
   );
 }

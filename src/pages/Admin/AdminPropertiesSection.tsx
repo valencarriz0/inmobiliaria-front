@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { Eye, MapPin, MoreVertical, Pause, Play, Trash2 } from "lucide-react";
+import { ExternalLink, Eye, ImageIcon, MapPin, MoreVertical, Pause, Play, Trash2, UserRound } from "lucide-react";
+import ActivityCard from "../../components/ActivityCard";
 import SearchBarAdmin from "../../components/SearchBarAdmin";
 import { PublicationPagination, PublicationResultsBar } from "../../components/PublicationSearchControls";
 import { CardListSkeleton } from "../../components/LoadingSkeletons";
@@ -146,37 +147,50 @@ export function AdminPropertiesSection() {
     {error ? <div className="publisher-empty-state publisher-consultation-error" role="alert">
       <span>{error}</span>
       <Button variant="outline" onClick={reload}>Reintentar</Button>
-    </div> : loading && properties.length === 0 ? <CardListSkeleton label="Cargando publicaciones..." variant="listings" count={3} /> : properties.length === 0 ? (
+    </div> : loading && properties.length === 0 ? <CardListSkeleton label="Cargando publicaciones..." count={3} /> : properties.length === 0 ? (
       <div className="publisher-empty-state"><p>No hay publicaciones que coincidan con la búsqueda.</p>{hasFilters && <Button variant="outline" onClick={clear}>Limpiar filtros</Button>}</div>
-    ) : <div className="publisher-listing-list publisher-listing-grid">
-      {properties.map((property) => <article className="publisher-listing-card admin-publication-card" key={property.id}>
-        {property.images[0] ? <img src={property.images[0]} alt="" /> : <div className="admin-publication-image-placeholder" aria-hidden="true" />}
-        <div className="publisher-listing-copy">
-          <div className="publisher-listing-title-row">
-            <Link className="publisher-listing-title-link" to={`/admin/properties/${property.id}`} state={publicationsState}><strong>{property.title}</strong></Link>
-          </div>
-          <span className="admin-publication-price">{formatPrice(Number(property.price), property.currency)}</span>
-          <div className="admin-publication-details">
-            <span>{property.publisher?.agencyName || [property.publisher?.firstName, property.publisher?.lastName].filter(Boolean).join(" ") || "Publicador"}</span>
-            <span><MapPin size={14} aria-hidden="true" />{publicationLocation(property)}</span>
-          </div>
-        </div>
-        <div className="publisher-listing-meta admin-publication-meta">
-          <span className={`publisher-operation-badge is-${property.operationType}`}>{OPERATION_TYPES[property.operationType]}</span>
-          <span className={`publisher-status ${property.publicationStatus === "active" ? "is-active" : property.publicationStatus === "paused" ? "is-paused" : "is-deleted"}`}>{PUBLICATION_STATUSES[property.publicationStatus]}</span>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <button className="publisher-listing-menu-trigger" type="button" aria-label={`Acciones para ${property.title}`} disabled={savingAction || loading}><MoreVertical size={19} aria-hidden="true" /></button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem asChild><Link to={`/admin/properties/${property.id}`} state={publicationsState}><Eye /> Ver detalle</Link></DropdownMenuItem>
-              {property.publicationStatus === "active" && <DropdownMenuItem onSelect={() => selectAction(property, "pause")}><Pause /> Pausar</DropdownMenuItem>}
-              {property.publicationStatus === "paused" && <DropdownMenuItem onSelect={() => selectAction(property, "reactivate")}><Play /> Reactivar</DropdownMenuItem>}
-              {property.publicationStatus !== "deleted" && <DropdownMenuItem variant="destructive" onSelect={() => selectAction(property, "delete")}><Trash2 /> Eliminar</DropdownMenuItem>}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
-      </article>)}
+    ) : <div className="grid content-start gap-4">
+      {properties.map((property) => {
+        const detailPath = `/admin/properties/${property.id}`;
+        const publisherName = property.publisher?.agencyName || [property.publisher?.firstName, property.publisher?.lastName].filter(Boolean).join(" ");
+        return <ActivityCard
+          key={property.id}
+          className="admin-publication-card relative"
+          heading="h3"
+          icon={property.images[0] ? <img className="size-full object-cover" src={property.images[0]} alt="" loading="lazy" /> : <ImageIcon size={20} />}
+          title={property.title}
+          summary={<p className="mt-1 text-sm font-medium">{formatPrice(Number(property.price), property.currency)}</p>}
+          status={<div className="flex flex-wrap gap-2 max-[420px]:basis-full">
+            <span className={`publisher-operation-badge is-${property.operationType}`}>{OPERATION_TYPES[property.operationType]}</span>
+            <span className={`publisher-status is-${property.publicationStatus}`}>{PUBLICATION_STATUSES[property.publicationStatus]}</span>
+          </div>}
+          actions={<>
+            <Button asChild>
+              <Link to={detailPath} state={publicationsState} aria-label={`Ver detalle de ${property.title}`} className="after:absolute after:inset-0 hover:filter-none">
+                <ExternalLink aria-hidden="true" /> Ver detalle
+              </Link>
+            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button type="button" variant="ghost" size="icon" className="relative z-10 ml-auto" aria-label={`Acciones para ${property.title}`} disabled={savingAction || loading}>
+                  <MoreVertical aria-hidden="true" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem asChild><Link to={detailPath} state={publicationsState}><Eye aria-hidden="true" /> Ver detalle</Link></DropdownMenuItem>
+                {property.publicationStatus === "active" && <DropdownMenuItem onSelect={() => selectAction(property, "pause")}><Pause aria-hidden="true" /> Pausar</DropdownMenuItem>}
+                {property.publicationStatus === "paused" && <DropdownMenuItem onSelect={() => selectAction(property, "reactivate")}><Play aria-hidden="true" /> Reactivar</DropdownMenuItem>}
+                {property.publicationStatus !== "deleted" && <DropdownMenuItem variant="destructive" className="admin-destructive-action" onSelect={() => selectAction(property, "delete")}><Trash2 aria-hidden="true" /> Eliminar</DropdownMenuItem>}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </>}
+        >
+          <dl className="admin-card-details">
+            <div><dt><UserRound size={14} aria-hidden="true" />Publicador</dt><dd>{publisherName || "No informado"}</dd></div>
+            <div><dt><MapPin size={14} aria-hidden="true" />Ubicación</dt><dd>{publicationLocation(property)}</dd></div>
+          </dl>
+        </ActivityCard>;
+      })}
     </div>}
     {!loading && !error && <PublicationPagination page={page} totalPages={pagination?.totalPages ?? 0} onPageChange={(page) => setSearchParams(updatePublicationSearchParams(searchParams, { page: page === 1 ? "" : String(page) }))} />}
     <AlertDialog open={Boolean(action)} onOpenChange={(open) => { if (!open && !savingAction) setAction(null); }}>
@@ -188,7 +202,7 @@ export function AdminPropertiesSection() {
         <FieldError>{actionError}</FieldError>
         <AlertDialogFooter>
           <AlertDialogCancel disabled={savingAction}>Cancelar</AlertDialogCancel>
-          <AlertDialogAction disabled={savingAction} className={action?.kind === "delete" ? "bg-destructive text-destructive-foreground hover:bg-destructive/90" : ""} onClick={(event) => { event.preventDefault(); void runAction(); }}>{savingAction ? "Procesando..." : "Confirmar"}</AlertDialogAction>
+          <AlertDialogAction disabled={savingAction} className={action?.kind === "delete" ? "admin-destructive-action bg-destructive text-destructive-foreground hover:bg-destructive/90" : ""} onClick={(event) => { event.preventDefault(); void runAction(); }}>{savingAction ? "Procesando..." : "Confirmar"}</AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

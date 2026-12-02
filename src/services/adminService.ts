@@ -1,6 +1,6 @@
 import { apiRequest } from "./api.ts";
 import { getAuthToken } from "./authStorage.ts";
-import type { AdminProperty, AdminPropertyDetailResponse, AdminPropertySort, AdminPropertyUpdate, AdminStatistics, AdminStatisticsPeriod, AdminUser, AdminUserSort, Pagination, PropertyHistoryEntry } from "../types/admin.ts";
+import type { AdminProperty, AdminPropertyDetailResponse, AdminPropertySort, AdminPropertyUpdate, AdminStatistics, AdminStatisticsPeriod, AdminUpdatedProperty, AdminUser, AdminUserSort, Pagination, PropertyHistoryEntry } from "../types/admin.ts";
 
 const options = () => ({ token: getAuthToken() });
 function query(values: Record<string, string | undefined>) {
@@ -16,7 +16,7 @@ export const adminService = {
   reactivateUser: (id: string) => apiRequest<{ user: AdminUser }>(`/admin/users/${id}/reactivate`, { ...options(), method: "PATCH" }),
   properties: (filters: { status?: string; q?: string; operationType?: string; propertyType?: string; provinceId?: string; cityId?: string; publisherId?: string; sort?: AdminPropertySort; page?: string; limit?: string } = {}, signal?: AbortSignal) => apiRequest<{ properties: AdminProperty[]; pagination: Pagination }>(`/admin/properties${query(filters)}`, { ...options(), signal }),
   property: (id: string, signal?: AbortSignal) => apiRequest<AdminPropertyDetailResponse>(`/admin/properties/${id}`, { ...options(), signal }),
-  updateProperty: (id: string, body: AdminPropertyUpdate) => apiRequest<{ property: AdminProperty }>(`/admin/properties/${id}`, { ...options(), method: "PATCH", body }),
+  updateProperty: (id: string, body: AdminPropertyUpdate) => apiRequest<{ property: AdminUpdatedProperty }>(`/admin/properties/${id}`, { ...options(), method: "PATCH", body }),
   propertyHistory: (id: string) => apiRequest<{ history: PropertyHistoryEntry[] }>(`/admin/properties/${id}/history`, options()),
   pauseProperty: (id: string) => apiRequest<{ property: AdminProperty }>(`/admin/properties/${id}/pause`, { ...options(), method: "PATCH" }),
   reactivateProperty: (id: string) => apiRequest<{ property: AdminProperty }>(`/admin/properties/${id}/reactivate`, { ...options(), method: "PATCH" }),

@@ -1,10 +1,11 @@
-import type { Currency, OperationType, PropertyAmenity, PropertyCondition, PropertyService, PropertyType } from "./property";
+import type { Currency, OperationType, PropertyCondition, PropertyType } from "./property";
 import type { StatisticsPeriod } from "../lib/statistics";
 import type { PublicationActivity, PublisherPropertyDto, PropertyHistoryEntry } from "./publisher-property";
 export interface Pagination { page: number; limit: number; total: number; totalPages: number; }
 export interface AdminUser { id: string; firstName: string; lastName: string; email: string; phone: string | null; role: "interested" | "publisher"; accountStatus: "active" | "disabled"; createdAt: string; }
 export type AdminUserSort = "recent" | "oldest" | "alphabetical";
 export interface AdminProperty extends PublisherPropertyDto { publisherId: string; operationType: OperationType; currency: Currency; publicationStatus: "active" | "paused" | "deleted"; }
+export type AdminUpdatedProperty = Omit<AdminProperty, "publisherId" | "publisher">;
 export interface AdminPropertyDetailResponse {
   property: AdminProperty;
   activity?: PublicationActivity;
@@ -23,7 +24,7 @@ export interface AdminPropertyUpdate {
   title?: string;
   description?: string;
   operationType?: OperationType;
-  propertyType?: "house" | "apartment" | "commercial";
+  propertyType?: PropertyType;
   price?: number | string;
   currency?: Currency;
   cityId?: string;
@@ -42,8 +43,8 @@ export interface AdminPropertyUpdate {
   commissions?: number | null;
   latitude?: number | null;
   longitude?: number | null;
-  serviceCodes?: PropertyService[];
-  amenityCodes?: PropertyAmenity[];
+  serviceCodes?: readonly string[];
+  amenityCodes?: readonly string[];
 }
 export type { PropertyHistoryEntry };
 

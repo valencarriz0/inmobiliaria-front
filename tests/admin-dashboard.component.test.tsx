@@ -9,6 +9,7 @@ import { mapPublisherProperty } from "../src/lib/publisher-property";
 
 const statisticsMock = vi.hoisted(() => vi.fn());
 const propertyMock = vi.hoisted(() => vi.fn());
+const updatePropertyMock = vi.hoisted(() => vi.fn());
 const pauseMock = vi.hoisted(() => vi.fn());
 const propertiesMock = vi.hoisted(() => vi.fn());
 const usersMock = vi.hoisted(() => vi.fn());
@@ -28,6 +29,7 @@ vi.mock("../src/services/adminService", () => ({ adminService: {
   disableUser: disableUserMock,
   reactivateUser: reactivateUserMock,
   property: propertyMock,
+  updateProperty: updatePropertyMock,
   pauseProperty: pauseMock,
   reactivateProperty: vi.fn(),
   deleteProperty: vi.fn(),
@@ -257,6 +259,42 @@ describe("diseño del panel administrador", () => {
     expect(screen.getByText("Pausada")).toBeTruthy();
     expect(screen.getByText("Ana Publica")).toBeTruthy();
     expect(screen.getByRole("img", { name: "8 vistas y 2 consultas registradas" })).toBeTruthy();
+  });
+
+  it("edita una publicación pausada desde el detalle y conserva el formulario si falla el guardado", async () => {
+    const listing = {
+      ...property, title: "Terreno céntrico", propertyType: "land", publicationStatus: "paused",
+      city: { id: "c1", name: "Córdoba" }, province: { id: "pr1", name: "Córdoba" },
+      rooms: 0, streetNumber: "123 bis", expenses: "500.00",
+    };
+    propertyMock.mockResolvedValue({ property: listing, activity });
+    updatePropertyMock.mockRejectedValueOnce(new Error("Sin conexión")).mockResolvedValueOnce({
+      property: { ...listing, title: "Terreno actualizado", expenses: null, publisher: undefined },
+    });
+    const user = userEvent.setup();
+    render(<MemoryRouter initialEntries={["/admin/properties/p1"]}><Routes><Route path="/admin/properties/:id" element={<AdminPropertyDetail />} /></Routes></MemoryRouter>);
+
+    await user.click(await screen.findByRole("button", { name: "Editar publicación" }));
+    const editor = within(screen.getByRole("dialog", { name: "Editar publicación" }));
+    const title = editor.getByRole<HTMLInputElement>("textbox", { name: "Título" });
+    expect(title.value).toBe("Terreno céntrico");
+    expect(editor.getByRole<HTMLSelectElement>("combobox", { name: "Tipo de inmueble" }).value).toBe("land");
+    await user.clear(title);
+    await user.type(title, "Terreno actualizado");
+    await user.clear(editor.getByRole("spinbutton", { name: "Expensas" }));
+    await user.click(editor.getByRole("button", { name: "Guardar cambios" }));
+
+    expect((await editor.findByRole("alert")).textContent).toBe("Sin conexión");
+    expect(title.value).toBe("Terreno actualizado");
+    expect(updatePropertyMock).toHaveBeenNthCalledWith(1, "p1", { title: "Terreno actualizado", expenses: null });
+    await user.click(editor.getByRole("button", { name: "Guardar cambios" }));
+
+    expect(await screen.findByRole("heading", { name: "Terreno actualizado" })).toBeTruthy();
+    expect(updatePropertyMock).toHaveBeenNthCalledWith(2, "p1", { title: "Terreno actualizado", expenses: null });
+    expect(screen.queryByRole("dialog", { name: "Editar publicación" })).toBeNull();
+    expect(screen.getByText("Ana Publica")).toBeTruthy();
+    expect(screen.getByRole("img", { name: "8 vistas y 2 consultas registradas" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Reactivar publicación" })).toBeTruthy();
   });
 
   it("muestra el total y las tres consultas más recientes de la publicación seleccionada", async () => {

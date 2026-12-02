@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
-import { Pause, Pencil, Play, Trash } from "lucide-react";
+import { Pause, Play, Trash } from "lucide-react";
+import { toast } from "sonner";
 import HeaderUser from "../../components/HeaderUser";
 import ManagedPropertyDetail from "../../components/ManagedPropertyDetail";
 import PropertyChangeHistoryDialog from "../../components/PropertyChangeHistoryDialog";
@@ -12,7 +13,8 @@ import { FieldError } from "../../components/ui/field-error";
 import { mapPublisherProperty } from "../../lib/publisher-property";
 import { publicationListPath } from "../../lib/publication-search";
 import { adminService } from "../../services/adminService";
-import type { AdminPropertyDetailResponse } from "../../types/admin";
+import type { AdminPropertyDetailResponse, AdminUpdatedProperty } from "../../types/admin";
+import AdminPropertyEditor from "./AdminPropertyEditor";
 
 type AdminAction = "pause" | "reactivate" | "delete";
 
@@ -54,6 +56,18 @@ function AdminPublicationDetail({ id }: { id?: string }) {
     return () => controller.abort();
   }, [load]);
 
+  function applyPropertyUpdate(updated: AdminUpdatedProperty) {
+    setDetail((current) => current && {
+      ...current,
+      property: {
+        ...current.property,
+        ...updated,
+        publisherId: current.property.publisherId,
+        publisher: current.property.publisher,
+      },
+    });
+  }
+
   const runAction = async () => {
     if (!property || !action || saving) return;
     setSaving(true);
@@ -65,10 +79,7 @@ function AdminPublicationDetail({ id }: { id?: string }) {
           ? await adminService.reactivateProperty(property.id)
           : await adminService.deleteProperty(property.id);
       if (action === "delete") navigate(publicationsTab);
-      else setDetail((current) => current && {
-        ...current,
-        property: { ...current.property, ...result.property, publisher: current.property.publisher },
-      });
+      else applyPropertyUpdate(result.property);
       setAction(null);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "No se pudo completar la operación.");
@@ -98,11 +109,15 @@ function AdminPublicationDetail({ id }: { id?: string }) {
       <Card className="rounded-2xl border-border/80 bg-background shadow-md">
         <CardContent className="flex flex-col gap-3" aria-busy={saving}>
           <FieldError>{error}</FieldError>
-          <Button variant="outline" onClick={() => window.alert("La edición administrativa completa permanece disponible en la gestión actual.")} disabled={saving}><Pencil className="size-4" aria-hidden="true" />Editar publicación</Button>
+          {property.publicationStatus !== "deleted" && <AdminPropertyEditor property={property} disabled={saving} onSaved={(updated) => {
+            applyPropertyUpdate(updated);
+            setError("");
+            toast.success("Publicación actualizada.");
+          }} />}
           <Button variant="outline" onClick={() => setHistoryOpen(true)} disabled={saving}>Historial de cambios</Button>
           {property.publicationStatus === "active" && <Button variant="outline" onClick={() => setAction("pause")} disabled={saving}><Pause className="size-4" aria-hidden="true" />Pausar publicación</Button>}
           {property.publicationStatus === "paused" && <Button variant="outline" onClick={() => setAction("reactivate")} disabled={saving}><Play className="size-4" aria-hidden="true" />Reactivar publicación</Button>}
-          {property.publicationStatus !== "deleted" && <Button variant="destructive" onClick={() => setAction("delete")} disabled={saving}><Trash className="size-4" aria-hidden="true" />Eliminar publicación</Button>}
+          {property.publicationStatus !== "deleted" && <Button variant="destructive" className="admin-destructive-action" onClick={() => setAction("delete")} disabled={saving}><Trash className="size-4" aria-hidden="true" />Eliminar publicación</Button>}
         </CardContent>
       </Card>
     </ManagedPropertyDetail>
@@ -111,7 +126,7 @@ function AdminPublicationDetail({ id }: { id?: string }) {
     <AlertDialog open={Boolean(action)} onOpenChange={(open) => { if (!open && !saving) setAction(null); }}>
       <AlertDialogContent>
         <AlertDialogHeader><AlertDialogTitle>{action === "delete" ? "Eliminar publicación" : action === "pause" ? "Pausar publicación" : "Reactivar publicación"}</AlertDialogTitle><AlertDialogDescription>Esta acción quedará registrada en el historial administrativo.</AlertDialogDescription></AlertDialogHeader>
-        <AlertDialogFooter><AlertDialogCancel disabled={saving}>Cancelar</AlertDialogCancel><AlertDialogAction disabled={saving} onClick={(event) => { event.preventDefault(); void runAction(); }}>{saving ? "Procesando..." : "Confirmar"}</AlertDialogAction></AlertDialogFooter>
+        <AlertDialogFooter><AlertDialogCancel disabled={saving}>Cancelar</AlertDialogCancel><AlertDialogAction disabled={saving} className={action === "delete" ? "admin-destructive-action bg-destructive text-destructive-foreground hover:bg-destructive/90" : undefined} onClick={(event) => { event.preventDefault(); void runAction(); }}>{saving ? "Procesando..." : "Confirmar"}</AlertDialogAction></AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
   </>;

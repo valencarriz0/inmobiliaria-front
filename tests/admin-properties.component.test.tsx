@@ -25,8 +25,9 @@ describe("AdminPropertiesSection", () => {
     usersMock.mockResolvedValue({ users: [{ id: "publisher-1", firstName: "Ana", lastName: "Publica" }], pagination: {} });
     const { container } = render(<MemoryRouter><AdminPropertiesSection /></MemoryRouter>);
 
-    expect(await screen.findByText("Departamento céntrico")).toBeTruthy();
-    expect(container.querySelectorAll(".publisher-listing-card")).toHaveLength(1);
+    expect(await screen.findByRole("heading", { name: "Departamento céntrico" })).toBeTruthy();
+    expect(screen.getAllByRole("article")).toHaveLength(1);
+    expect(screen.getByRole("link", { name: "Ver detalle de Departamento céntrico" }).getAttribute("href")).toBe("/admin/properties/p1");
     expect(container.querySelector("table")).toBeNull();
     expect(container.querySelector(".publisher-operation-badge")?.textContent).toBe("Venta");
     expect(screen.queryByRole("link", { name: "Ver Más" })).toBeNull();

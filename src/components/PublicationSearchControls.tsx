@@ -59,9 +59,14 @@ export function PublicationResultsBar<T extends string>({ summary, sort, options
   </div>;
 }
 
-export function PublicationPagination({ page, totalPages, onPageChange }: { page: number; totalPages: number; onPageChange: (page: number) => void }) {
+export function PublicationPagination({ label = "Paginación de publicaciones", page, totalPages, onPageChange }: {
+  label?: string;
+  page: number;
+  totalPages: number;
+  onPageChange: (page: number) => void;
+}) {
   if (totalPages <= 1) return null;
-  return <nav className="mt-4 flex flex-wrap items-center justify-center gap-3" aria-label="Paginación de publicaciones">
+  return <nav className="mt-4 flex flex-wrap items-center justify-center gap-3" aria-label={label}>
     <Button variant="outline" onClick={() => onPageChange(page - 1)} disabled={page <= 1}>Anterior</Button>
     <span aria-current="page" className="text-sm text-muted-foreground">Página {page} de {totalPages}</span>
     <Button variant="outline" onClick={() => onPageChange(page + 1)} disabled={page >= totalPages}>Siguiente</Button>

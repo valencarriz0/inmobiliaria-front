@@ -1,9 +1,54 @@
 import type { Currency, OperationType, PropertyCondition, PropertyType } from "./property";
 import type { StatisticsPeriod } from "../lib/statistics";
 import type { PublicationActivity, PublisherPropertyDto, PropertyHistoryEntry } from "./publisher-property";
+import type { AuthUser, PublisherProfile } from "./user";
 export interface Pagination { page: number; limit: number; total: number; totalPages: number; }
-export interface AdminUser { id: string; firstName: string; lastName: string; email: string; phone: string | null; role: "interested" | "publisher"; accountStatus: "active" | "disabled"; createdAt: string; }
+export type AdminUser = AuthUser;
+export interface AdminListedUser extends AdminUser {
+  publisherProfile: Omit<PublisherProfile, "taxId"> | null;
+}
 export type AdminUserSort = "recent" | "oldest" | "alphabetical";
+export interface AdminUserFilters {
+  id?: string;
+  q?: string;
+  role?: AdminUser["role"];
+  status?: AdminUser["accountStatus"];
+  registeredFrom?: string;
+  registeredTo?: string;
+  sort?: AdminUserSort;
+  page?: string;
+  limit?: string;
+}
+export type AdminUserDetail = Omit<AdminListedUser, "publisherProfile"> & { publisherProfile: PublisherProfile | null };
+export interface AdminUserDetailResponse {
+  user: AdminUserDetail;
+  publisherStats: {
+    activeProperties: number;
+    pausedProperties: number;
+    totalViews: number;
+    totalConsultations: number;
+    totalFavorites: number;
+  } | null;
+  publications: Array<{
+    id: string;
+    title: string;
+    publicationStatus: "active" | "paused";
+    city: string | null;
+    province: string | null;
+    views: number;
+    consultations: number;
+    favorites: number;
+  }>;
+}
+export type ProfileCorrectionField = "name" | "email" | "phone" | "taxId" | "agencyName";
+export interface ProfileCorrectionRequest { fields: ProfileCorrectionField[]; reason: string; }
+export interface AdminUserHistoryEntry {
+  id: string;
+  action: "disabled" | "reactivated" | "password_reset_requested" | "correction_requested";
+  details: ProfileCorrectionRequest | null;
+  admin: Pick<AuthUser, "id" | "firstName" | "lastName">;
+  createdAt: string;
+}
 export interface AdminProperty extends PublisherPropertyDto { publisherId: string; operationType: OperationType; currency: Currency; publicationStatus: "active" | "paused" | "deleted"; }
 export type AdminUpdatedProperty = Omit<AdminProperty, "publisherId" | "publisher">;
 export interface AdminPropertyDetailResponse {

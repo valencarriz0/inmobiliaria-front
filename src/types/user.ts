@@ -1,6 +1,11 @@
 export type UserRole = "interested" | "publisher" | "admin";
 export type AccountStatus = "active" | "disabled";
 export type PublisherType = "individual" | "agency";
+export interface PublisherProfile {
+  publisherType: PublisherType;
+  taxId: string;
+  agencyName: string | null;
+}
 
 export interface AuthUser {
   id: string;
@@ -56,3 +61,5 @@ export interface MessageResponse { message: string; }
 export interface ForgotPasswordInput { email: string; }
 export interface ResetPasswordInput { token: string; password: string; passwordConfirm: string; }
 export interface ChangePasswordInput { currentPassword: string; newPassword: string; newPasswordConfirm: string; }
+export interface ChangeEmailInput { email: string; currentPassword: string; }
+export interface VerifyEmailResponse extends MessageResponse { emailChanged?: true; }

@@ -1,5 +1,5 @@
 import { createContext } from "react";
-import type { AuthUser, ChangePasswordInput, LoginInput, RegisterInput, RegisterResponse, UpdateProfileInput } from "../types/user";
+import type { AuthUser, ChangePasswordInput, LoginInput, RegisterInput, RegisterResponse, UpdateProfileInput, VerifyEmailResponse } from "../types/user";
 import type { PublicPublisherApplicationInput, PublisherApplication } from "../types/publisher-application";
 
 export type AuthDialog = "login" | "register" | "favorite" | "forgot-password" | "verification" | null;
@@ -11,7 +11,7 @@ export interface AuthContextValue {
   login: (data: LoginInput) => Promise<AuthUser>;
   register: (data: RegisterInput) => Promise<RegisterResponse>;
   registerPublicPublisherApplication: (data: PublicPublisherApplicationInput) => Promise<{ application: PublisherApplication; message: string }>;
-  verifyEmail: (token: string) => Promise<{ message: string }>;
+  verifyEmail: (token: string) => Promise<VerifyEmailResponse>;
   changePassword: (data: ChangePasswordInput) => Promise<{ message: string }>;
   logout: () => void;
   refreshUser: () => Promise<AuthUser | null>;

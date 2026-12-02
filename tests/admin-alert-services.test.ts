@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { adminService } from "../src/services/adminService.ts";
 import { searchAlertService } from "../src/services/searchAlertService.ts";
-import { setAuthToken } from "../src/services/authStorage.ts";
+import { AUTH_TOKEN_KEY, setAuthToken } from "../src/services/authStorage.ts";
 
 function response(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -28,14 +28,25 @@ test("alertas elimina mediante el endpoint DELETE correspondiente", async () => 
   assert.equal(request?.method, "DELETE");
 });
 
-test("admin actualiza sólo datos básicos permitidos", async () => {
-  setAuthToken("admin-token");
+test("admin envía la búsqueda, el orden y la página al listar usuarios", async (t) => {
+  const previousStorage = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  Object.defineProperty(globalThis, "localStorage", {
+    configurable: true,
+    value: { getItem: (key: string) => key === AUTH_TOKEN_KEY ? "admin-token" : null },
+  });
+  t.after(() => {
+    if (previousStorage) Object.defineProperty(globalThis, "localStorage", previousStorage);
+    else Reflect.deleteProperty(globalThis, "localStorage");
+  });
   let request: Request | undefined;
-  globalThis.fetch = async (input, init) => { request = new Request(input, init); return response({ user: { id: "u" } }); };
-  await adminService.updateUser("u", { firstName: "Ana", lastName: "Pérez", phone: null });
-  assert.equal(request?.url.endsWith("/admin/users/u"), true);
-  assert.equal(request?.method, "PATCH");
-  assert.deepEqual(await request?.json(), { firstName: "Ana", lastName: "Pérez", phone: null });
+  globalThis.fetch = async (input, init) => { request = new Request(input, init); return response({ users: [], pagination: { total: 0 } }); };
+  await adminService.users({ q: "Ana Pérez", page: "2", limit: "20", sort: "alphabetical" });
+  assert.ok(request);
+  const url = new URL(request.url);
+  assert.equal(url.pathname, "/api/admin/users");
+  assert.deepEqual(Object.fromEntries(url.searchParams), { q: "Ana Pérez", page: "2", limit: "20", sort: "alphabetical" });
+  assert.equal(request.method, "GET");
+  assert.equal(request.headers.get("Authorization"), "Bearer admin-token");
 });
 
 test("admin edita los criterios inmobiliarios admitidos sin enviar imágenes", async () => {

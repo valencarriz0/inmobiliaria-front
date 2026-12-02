@@ -29,84 +29,6 @@
   min-width: 150px;
 }
 
-.admin-user-list {
-  flex: 0 1 auto;
-}
-
-.admin-user-card {
-  min-height: 96px;
-  padding: 11px 12px;
-}
-
-.admin-user-avatar {
-  width: 48px;
-  height: 48px;
-  flex-basis: 48px;
-  font-size: 13px;
-}
-
-.admin-user-copy > strong {
-  font-size: 14px;
-  font-weight: 700;
-}
-
-.admin-user-details {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 18px;
-  color: var(--muted-foreground);
-}
-
-.admin-user-details > span {
-  display: inline-flex;
-  min-width: 0;
-  align-items: center;
-  gap: 5px;
-  font-size: 11px;
-  font-weight: 500;
-}
-
-.admin-user-details svg {
-  flex: 0 0 auto;
-  color: #89927e;
-}
-
-.admin-user-meta {
-  flex-wrap: wrap;
-  justify-content: flex-end;
-}
-
-.admin-role-badge.is-interested {
-  background: color-mix(in srgb, var(--secondary) 55%, var(--background));
-}
-
-.admin-role-badge.is-publisher {
-  background: color-mix(in srgb, var(--primary) 52%, var(--background));
-}
-
-.admin-disable-user-action {
-  --destructive: #9b3f3f;
-}
-
-.dark .admin-disable-user-action {
-  --destructive: #f7dddd;
-}
-
-.admin-user-form {
-  display: grid;
-  gap: 14px;
-}
-
-.admin-user-form > div:not([data-slot="dialog-footer"]) {
-  display: grid;
-  gap: 6px;
-}
-
-.admin-user-form [data-slot="input"] {
-  height: 44px;
-  box-shadow: none;
-}
-
 .admin-card-details {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
@@ -135,6 +57,21 @@
 
 @media (min-width: 640px) {
   .admin-card-details { margin-inline-start: 52px; }
+  .admin-user-detail .admin-card-details { margin-inline-start: 0; }
+}
+
+.admin-role-badge.is-interested {
+  background: color-mix(in srgb, var(--foreground) 10%, var(--background));
+}
+
+.admin-role-badge.is-publisher {
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+
+.admin-role-badge.is-admin {
+  background: var(--muted);
+  color: var(--foreground);
 }
 
 .admin-destructive-action {
@@ -163,9 +100,4 @@
   padding: 10px 12px;
   color: #446b16;
   font-size: 12px;
-}
-
-@media (max-width: 600px) {
-  .admin-user-card { align-items: flex-start; flex-wrap: wrap; }
-  .admin-user-meta { width: 100%; }
 }

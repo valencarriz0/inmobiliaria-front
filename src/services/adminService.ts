@@ -1,6 +1,7 @@
 import { apiRequest } from "./api.ts";
 import { getAuthToken } from "./authStorage.ts";
-import type { AdminProperty, AdminPropertyDetailResponse, AdminPropertySort, AdminPropertyUpdate, AdminStatistics, AdminStatisticsPeriod, AdminUpdatedProperty, AdminUser, AdminUserSort, Pagination, PropertyHistoryEntry } from "../types/admin.ts";
+import type { AdminListedUser, AdminProperty, AdminPropertyDetailResponse, AdminPropertySort, AdminPropertyUpdate, AdminStatistics, AdminStatisticsPeriod, AdminUpdatedProperty, AdminUser, AdminUserDetailResponse, AdminUserFilters, AdminUserHistoryEntry, Pagination, ProfileCorrectionRequest, PropertyHistoryEntry } from "../types/admin.ts";
+import type { MessageResponse } from "../types/user.ts";
 
 const options = () => ({ token: getAuthToken() });
 function query(values: Record<string, string | undefined>) {
@@ -10,8 +11,11 @@ function query(values: Record<string, string | undefined>) {
 }
 
 export const adminService = {
-  users: (filters: { id?: string; q?: string; role?: string; status?: string; sort?: AdminUserSort; page?: string; limit?: string } = {}, signal?: AbortSignal) => apiRequest<{ users: AdminUser[]; pagination: Pagination }>(`/admin/users${query(filters)}`, { ...options(), signal }),
-  updateUser: (id: string, body: { firstName?: string; lastName?: string; phone?: string | null }) => apiRequest<{ user: AdminUser }>(`/admin/users/${id}`, { ...options(), method: "PATCH", body }),
+  users: (filters: AdminUserFilters = {}, signal?: AbortSignal) => apiRequest<{ users: AdminListedUser[]; pagination: Pagination }>(`/admin/users${query({ ...filters })}`, { ...options(), signal }),
+  user: (id: string, signal?: AbortSignal) => apiRequest<AdminUserDetailResponse>(`/admin/users/${id}`, { ...options(), signal }),
+  userHistory: (id: string, page: number, signal?: AbortSignal) => apiRequest<{ history: AdminUserHistoryEntry[]; pagination: Pagination }>(`/admin/users/${id}/history${query({ page: String(page) })}`, { ...options(), signal }),
+  sendUserPasswordReset: (id: string) => apiRequest<MessageResponse>(`/admin/users/${id}/password-reset`, { ...options(), method: "POST" }),
+  requestUserCorrection: (id: string, body: ProfileCorrectionRequest) => apiRequest<MessageResponse>(`/admin/users/${id}/correction-requests`, { ...options(), method: "POST", body }),
   disableUser: (id: string) => apiRequest<{ user: AdminUser }>(`/admin/users/${id}/disable`, { ...options(), method: "PATCH" }),
   reactivateUser: (id: string) => apiRequest<{ user: AdminUser }>(`/admin/users/${id}/reactivate`, { ...options(), method: "PATCH" }),
   properties: (filters: { status?: string; q?: string; operationType?: string; propertyType?: string; provinceId?: string; cityId?: string; publisherId?: string; sort?: AdminPropertySort; page?: string; limit?: string } = {}, signal?: AbortSignal) => apiRequest<{ properties: AdminProperty[]; pagination: Pagination }>(`/admin/properties${query(filters)}`, { ...options(), signal }),

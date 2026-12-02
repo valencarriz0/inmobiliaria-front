@@ -9,6 +9,7 @@ import NewProperty from "../pages/Publisher/NewProperty";
 import Profile from "../pages/User/Profile";
 import AdminDashboard from "../pages/Admin/Dashboard";
 import AdminPropertyDetail from "../pages/Admin/PropertyDetail";
+import AdminUserDetail from "../pages/Admin/UserDetail";
 import Header from "../components/Header";
 import { LoginButton } from "../components/Modals/AuthModals";
 import { Button } from "../components/ui/button";
@@ -103,6 +104,7 @@ function App() {
             <Route path="/admin" element={<AdminDashboard />} />
             <Route path="/admin/properties/:id" element={<AdminPropertyDetail />} />
             <Route path="/admin/users" element={<Navigate to="/admin?tab=users" replace />} />
+            <Route path="/admin/users/:id" element={<AdminUserDetail />} />
             <Route path="/admin/applications" element={<Navigate to="/admin?tab=applications" replace />} />
           </Route>
         </Route>

@@ -20,6 +20,7 @@ import { Card, CardContent, CardDescription, CardHeader } from "../../components
 import { FieldError } from "../../components/ui/field-error";
 import { InputField } from "../../components/ui/input-field";
 import { Skeleton, SkeletonStatus } from "../../components/ui/skeleton";
+import { ProfileEmailCard, ProfilePublisherCard } from "./ProfileDataCards";
 import "../Publisher/HomePublisher.css";
 
 const roleLabels = { interested: "Interesado", publisher: "Publicador", admin: "Administrador" } as const;
@@ -247,6 +248,8 @@ export default function Profile() {
                   </div>
                 </CardContent>
               </Card>
+              <ProfileEmailCard key={user.email} />
+              {user.role === "publisher" && <ProfilePublisherCard key={user.id} />}
               {publisherApplicationCard}
             </Tabs.Content>
             <Tabs.Content className="publisher-tabpanel" value="seguridad" forceMount hidden={activeTab !== "seguridad"}>

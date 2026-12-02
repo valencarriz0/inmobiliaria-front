@@ -1,9 +1,10 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import AdminDashboard from "../src/pages/Admin/Dashboard";
 import AdminPropertyDetail from "../src/pages/Admin/PropertyDetail";
+import AdminUserDetail from "../src/pages/Admin/UserDetail";
 import PropertyDetailPublisher from "../src/pages/Publisher/PropertyDetailPublisher";
 import { mapPublisherProperty } from "../src/lib/publisher-property";
 
@@ -15,6 +16,10 @@ const propertiesMock = vi.hoisted(() => vi.fn());
 const usersMock = vi.hoisted(() => vi.fn());
 const disableUserMock = vi.hoisted(() => vi.fn());
 const reactivateUserMock = vi.hoisted(() => vi.fn());
+const userDetailMock = vi.hoisted(() => vi.fn());
+const userHistoryMock = vi.hoisted(() => vi.fn());
+const requestCorrectionMock = vi.hoisted(() => vi.fn());
+const sendRecoveryMock = vi.hoisted(() => vi.fn());
 const applicationsMock = vi.hoisted(() => vi.fn());
 const publisherPropertyMock = vi.hoisted(() => vi.fn());
 const publisherMetricsMock = vi.hoisted(() => vi.fn());
@@ -28,6 +33,10 @@ vi.mock("../src/services/adminService", () => ({ adminService: {
   users: usersMock,
   disableUser: disableUserMock,
   reactivateUser: reactivateUserMock,
+  user: userDetailMock,
+  userHistory: userHistoryMock,
+  requestUserCorrection: requestCorrectionMock,
+  sendUserPasswordReset: sendRecoveryMock,
   property: propertyMock,
   updateProperty: updatePropertyMock,
   pauseProperty: pauseMock,
@@ -53,6 +62,7 @@ vi.mock("../src/components/maps/PropertyMap", () => ({ default: () => <div>Mapa<
 const adminUser = {
   id: "u1", firstName: "Ana", lastName: "Pérez", email: "ana@example.com", phone: "2215551212",
   role: "interested", accountStatus: "active", createdAt: "2026-01-10T12:00:00Z",
+  emailVerifiedAt: "2026-01-10T12:30:00Z", publisherProfile: null,
 };
 
 const property = {
@@ -129,6 +139,45 @@ describe("diseño del panel administrador", () => {
     expect(container.querySelector(".admin-publications-panel")).toBeTruthy();
   });
 
+  it("busca en todo el listado, vuelve a la primera página y muestra los datos de cada rol", async () => {
+    const agency = {
+      ...adminUser, id: "u2", firstName: "Bruno", lastName: "Acosta", email: "bruno@example.com",
+      role: "publisher", emailVerifiedAt: null,
+      publisherProfile: { publisherType: "agency", agencyName: "Inmobiliaria Centro" },
+    };
+    usersMock.mockImplementation(async ({ q, page }) => {
+      if (q === "acosta") return { users: [agency], pagination: { page: 1, limit: 20, total: 1, totalPages: 1 } };
+      if (q) return { users: [], pagination: { page: 1, limit: 20, total: 0, totalPages: 0 } };
+      return { users: page === "1" ? [adminUser] : [agency], pagination: { page: Number(page), limit: 20, total: 21, totalPages: 2 } };
+    });
+    const user = userEvent.setup();
+    render(<MemoryRouter initialEntries={["/admin?tab=users"]}><AdminDashboard /></MemoryRouter>);
+
+    const interestedCard = within(await screen.findByRole("article"));
+    expect(interestedCard.getByText("Correo electrónico")).toBeTruthy();
+    expect(interestedCard.getByText("Fecha de registro")).toBeTruthy();
+    expect(interestedCard.getByText("Verificado")).toBeTruthy();
+    expect(interestedCard.getByText("Interesado").classList.contains("is-interested")).toBe(true);
+    await user.click(screen.getByRole("button", { name: "Siguiente" }));
+    expect(await screen.findByText("Página 2 de 2")).toBeTruthy();
+
+    const search = screen.getByRole("searchbox", { name: /buscar usuarios/iu });
+    await user.type(search, "acosta");
+    await waitFor(() => expect(usersMock).toHaveBeenLastCalledWith({ q: "acosta", page: "1", limit: "20", sort: "recent" }, expect.any(AbortSignal)));
+    const publisherCard = within(await screen.findByRole("article"));
+    expect(publisherCard.getByText("Inmobiliaria Centro")).toBeTruthy();
+    expect(publisherCard.getByText("Sin verificar")).toBeTruthy();
+    expect(publisherCard.getByText("Publicador").classList.contains("is-publisher")).toBe(true);
+    expect(screen.queryByRole("navigation", { name: "Paginación de usuarios" })).toBeNull();
+
+    await user.type(search, " inexistente");
+    expect(await screen.findByText("No hay usuarios que coincidan con la búsqueda.")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Limpiar búsqueda" }));
+    expect(await screen.findByText("Ana Pérez")).toBeTruthy();
+    expect(usersMock).toHaveBeenLastCalledWith({ page: "1", limit: "20", sort: "recent" }, expect.any(AbortSignal));
+    expect(document.activeElement).toBe(search);
+  });
+
   it("pide confirmación antes de deshabilitar una cuenta y permite reintentar si falla", async () => {
     usersMock.mockResolvedValue({ users: [adminUser], pagination: { total: 1 } });
     disableUserMock
@@ -141,6 +190,7 @@ describe("diseño del panel administrador", () => {
     const menuButton = await screen.findByRole("button", { name: "Acciones para Ana Pérez" });
     await user.click(menuButton);
     const menu = within(screen.getByRole("menu", { name: "Acciones para Ana Pérez" }));
+    expect(menu.queryByRole("menuitem", { name: "Editar datos" })).toBeNull();
     const disableItem = menu.getByRole("menuitem", { name: "Deshabilitar" });
     expect(disableItem.getAttribute("data-variant")).toBe("destructive");
     await user.click(disableItem);
@@ -153,7 +203,8 @@ describe("diseño del panel administrador", () => {
     await user.click(cancel);
     expect(screen.queryByRole("alertdialog")).toBeNull();
     await waitFor(() => expect(document.activeElement).toBe(menuButton));
-    expect(screen.getByText("Activo")).toBeTruthy();
+    const card = within(screen.getByRole("article"));
+    expect(card.getByText("Activo")).toBeTruthy();
     expect(disableUserMock).not.toHaveBeenCalled();
 
     await user.keyboard("{Enter}{End}{Enter}");
@@ -164,7 +215,7 @@ describe("diseño del panel administrador", () => {
 
     await user.click(confirmation.getByRole("button", { name: "Deshabilitar" }));
     expect(disableUserMock).toHaveBeenNthCalledWith(2, adminUser.id);
-    expect(await screen.findByText("Deshabilitado")).toBeTruthy();
+    expect(await card.findByText("Deshabilitado")).toBeTruthy();
     expect(screen.queryByRole("alertdialog")).toBeNull();
 
     await user.click(menuButton);
@@ -172,8 +223,64 @@ describe("diseño del panel administrador", () => {
     expect(reactivateItem.getAttribute("data-variant")).toBe("default");
     await user.click(reactivateItem);
     expect(reactivateUserMock).toHaveBeenCalledWith(adminUser.id);
-    expect(await screen.findByText("Activo")).toBeTruthy();
+    expect(await card.findByText("Activo")).toBeTruthy();
     expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("combina filtros y permite solicitar correcciones desde el detalle del publicador", async () => {
+    const publisher = {
+      ...adminUser, role: "publisher",
+      publisherProfile: { publisherType: "agency", agencyName: "Inmobiliaria Oeste", taxId: "30123456789" },
+    };
+    const pagination = { page: 1, totalPages: 1, total: 1, limit: 20 };
+    usersMock.mockResolvedValue({ users: [publisher], pagination });
+    userDetailMock.mockResolvedValue({
+      user: publisher, publisherStats: { activeProperties: 1, pausedProperties: 0, totalViews: 8, totalConsultations: 2, totalFavorites: 1 },
+      publications: [{ ...property, views: 8, consultations: 2, favorites: 1, city: "Córdoba", province: "Córdoba" }],
+    });
+    userHistoryMock
+      .mockResolvedValueOnce({ history: [], pagination })
+      .mockResolvedValue({ history: [{
+        id: "event-1", action: "correction_requested", admin: { firstName: "Nora", lastName: "Gómez" },
+        createdAt: "2026-02-01T14:00:00Z", details: { fields: ["taxId"], reason: "Revisá el CUIT." },
+      }], pagination });
+    requestCorrectionMock.mockResolvedValue({ message: "Solicitud de corrección enviada." });
+    sendRecoveryMock.mockResolvedValue({ message: "Enlace de recuperación enviado." });
+    const user = userEvent.setup();
+    render(<MemoryRouter initialEntries={["/admin?tab=users"]}><Routes>
+      <Route path="/admin" element={<AdminDashboard />} />
+      <Route path="/admin/users/:id" element={<AdminUserDetail />} />
+    </Routes></MemoryRouter>);
+
+    await user.selectOptions(screen.getByRole("combobox", { name: "Rol" }), "publisher");
+    await user.selectOptions(screen.getByRole("combobox", { name: "Estado de la cuenta" }), "active");
+    fireEvent.change(screen.getByLabelText("Fecha de registro desde"), { target: { value: "2026-01-01" } });
+    fireEvent.change(screen.getByLabelText("Fecha de registro hasta"), { target: { value: "2026-02-01" } });
+    await waitFor(() => expect(usersMock).toHaveBeenLastCalledWith({
+      role: "publisher", status: "active", registeredFrom: "2026-01-01", registeredTo: "2026-02-01", page: "1", limit: "20", sort: "recent",
+    }, expect.any(AbortSignal)));
+
+    await user.click(await screen.findByRole("link", { name: "Ver detalle de Ana Pérez" }));
+    expect(await screen.findByText("30123456789")).toBeTruthy();
+    expect(screen.getByRole("link", { name: property.title }).getAttribute("href")).toBe("/admin/properties/p1");
+    expect(await screen.findByText("Todavía no hay acciones administrativas registradas.")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Solicitar corrección de datos" }));
+    const dialog = within(screen.getByRole("dialog"));
+    await user.click(dialog.getByRole("checkbox", { name: "CUIT/CUIL" }));
+    await user.type(dialog.getByLabelText("Motivo de la solicitud"), "Revisá el CUIT.");
+    await user.click(dialog.getByRole("button", { name: "Solicitar corrección" }));
+    expect(requestCorrectionMock).toHaveBeenCalledWith(publisher.id, { fields: ["taxId"], reason: "Revisá el CUIT." });
+    expect(await screen.findByText("Solicitud de corrección enviada.")).toBeTruthy();
+    const history = within(screen.getByRole("region", { name: "Historial administrativo" }));
+    expect(await history.findByText(/Nora Gómez/)).toBeTruthy();
+    expect(history.getByText("Revisá el CUIT.")).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: "Enviar enlace de recuperación" }));
+    const recovery = within(screen.getByRole("dialog"));
+    expect(recovery.getByText(/ana@example.com/)).toBeTruthy();
+    await user.click(recovery.getByRole("button", { name: "Enviar enlace" }));
+    expect(sendRecoveryMock).toHaveBeenCalledWith(publisher.id);
+    expect(await screen.findByText("Enlace de recuperación enviado.")).toBeTruthy();
   });
 
   it("abre en Estadísticas, consulta el período elegido y permite ir a las solicitudes", async () => {

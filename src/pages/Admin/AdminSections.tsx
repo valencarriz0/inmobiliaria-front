@@ -1,14 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { Building2, CalendarDays, Mail, MoreVertical, Phone, Shield, ShieldCheck, UserCheck, UserRound, UserX, UsersRound } from "lucide-react";
+import { Building2, CalendarDays, Eye, Mail, Phone, Shield, ShieldCheck, UserCheck, UserRound, UserX, UsersRound } from "lucide-react";
 import ActivityCard from "../../components/ActivityCard";
 import { CardListSkeleton } from "../../components/LoadingSkeletons";
-import { PublicationPagination } from "../../components/PublicationSearchControls";
+import { PublicationPagination, PublicationSearchForm, PublicationSearchSelect } from "../../components/PublicationSearchControls";
 import { SearchTextInput } from "../../components/SearchTextInput";
 import SortControl from "../../components/SortControl";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "../../components/ui/alert-dialog";
 import { Button } from "../../components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../../components/ui/dropdown-menu";
 import { FieldError } from "../../components/ui/field-error";
 import { Input } from "../../components/ui/input";
 import { useLiveSearchText } from "../../hooks/use-live-search-text";
@@ -17,7 +16,10 @@ import { adminRoleLabels, adminUserError } from "../../lib/admin-user";
 import type { AdminListedUser, AdminUser, AdminUserSort, Pagination } from "../../types/admin";
 
 const dateFormat = new Intl.DateTimeFormat("es-AR", { dateStyle: "medium", timeZone: "America/Argentina/Buenos_Aires" });
+const roleOptions = Object.entries(adminRoleLabels) as [AdminUser["role"], string][];
+const statusOptions = [["active", "Activo"], ["disabled", "Deshabilitado"]] as const;
 const sortOptions = [["recent", "Más recientes"], ["oldest", "Más antiguos"], ["alphabetical", "Apellido de A a Z"]] as const;
+const dateFilterClass = "h-12 border-border bg-background px-3.5 text-sm text-foreground shadow-none dark:scheme-dark";
 type UserFilters = { role: AdminUser["role"] | ""; status: AdminUser["accountStatus"] | ""; registeredFrom: string; registeredTo: string };
 const emptyFilters: UserFilters = { role: "", status: "", registeredFrom: "", registeredTo: "" };
 type UsersRequest = UserFilters & { q: string; sort: AdminUserSort; page: number };
@@ -69,8 +71,7 @@ export function AdminUsersSection() {
   const [disableError, setDisableError] = useState("");
   const [saving, setSaving] = useState(false);
   const searchInput = useRef<HTMLInputElement>(null);
-  const menuTriggers = useRef(new Map<string, HTMLButtonElement>());
-  const disableMenuTrigger = useRef<HTMLButtonElement | undefined>(undefined);
+  const disableTrigger = useRef<HTMLButtonElement>(null);
   const applySearch = useCallback((q: string) => {
     setRequest((current) => current.q === q ? current : { ...current, q, page: 1 });
     setStatusError("");
@@ -143,49 +144,36 @@ export function AdminUsersSection() {
     <div className="publisher-panel-heading">
       <div><h2 id="admin-users-title">Gestión de cuentas</h2><p>Usuarios registrados en InmuConnect</p></div>
     </div>
-    <div role="search" aria-label="Buscar usuarios" className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 border-b pb-6">
-      <SearchTextInput ref={searchInput} label="Buscar usuarios por nombre, apellido o correo" placeholder="Nombre o correo"
-        maxLength={100} value={searchText.text} onChange={searchText.setText} />
-      <Button type="button" variant="outline" aria-label="Limpiar búsqueda" className="h-12 bg-background font-normal shadow-none"
-        disabled={!searchText.text && !hasFilters} onClick={clearSearch}>Limpiar</Button>
-      <div className="col-span-full grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <label className="grid min-w-0 gap-1.5 text-sm font-medium">
-          Rol
-          <select className="h-9 rounded-md border bg-background px-3" value={role}
-            onChange={(event) => updateFilters({ role: event.target.value as UserFilters["role"] })}>
-            <option value="">Todos los roles</option>
-            {Object.entries(adminRoleLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-          </select>
-        </label>
-        <label className="grid min-w-0 gap-1.5 text-sm font-medium">
-          Estado de la cuenta
-          <select className="h-9 rounded-md border bg-background px-3" value={status}
-            onChange={(event) => updateFilters({ status: event.target.value as UserFilters["status"] })}>
-            <option value="">Todos los estados</option>
-            <option value="active">Activo</option>
-            <option value="disabled">Deshabilitado</option>
-          </select>
-        </label>
-        <label className="grid min-w-0 gap-1.5 text-sm font-medium">
-          Fecha de registro desde
-          <Input type="date" value={registeredFrom} max={registeredTo || "9999-12-31"} aria-invalid={invalidDates || undefined}
-            onChange={(event) => updateFilters({ registeredFrom: event.target.value })} />
-        </label>
-        <label className="grid min-w-0 gap-1.5 text-sm font-medium">
-          Fecha de registro hasta
-          <Input type="date" value={registeredTo} min={registeredFrom || undefined} max="9999-12-31" aria-invalid={invalidDates || undefined}
-            onChange={(event) => updateFilters({ registeredTo: event.target.value })} />
-        </label>
+    <PublicationSearchForm label="Buscar usuarios" clearLabel="Limpiar búsqueda" clearDisabled={!searchText.text && !hasFilters}
+      columns="items-end sm:grid-cols-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(8.75rem,1fr)_minmax(8.75rem,1fr)_minmax(8rem,1fr)_minmax(8rem,1fr)_minmax(9.75rem,1fr)_auto]"
+      onClear={clearSearch}
+      advanced={invalidDates && <p role="alert" className="mt-3 text-sm text-destructive">La fecha desde debe ser anterior o igual a la fecha hasta.</p>}>
+      <div className="col-span-full min-w-0 sm:col-span-2 lg:col-span-1">
+        <SearchTextInput ref={searchInput} label="Buscar usuarios por nombre, apellido o correo" placeholder="Nombre o correo"
+          maxLength={100} value={searchText.text} onChange={searchText.setText} />
       </div>
-      {invalidDates && <p role="alert" className="col-span-full text-sm text-destructive">La fecha desde debe ser anterior o igual a la fecha hasta.</p>}
-    </div>
-    <div className="my-4 flex flex-wrap items-center justify-between gap-3">
-      <p role="status" className="text-sm text-muted-foreground">
-        {total === undefined ? "" : `${total} ${total === 1 ? "usuario" : "usuarios"}`}
-      </p>
-      <SortControl label="Ordenar usuarios" value={request.sort} options={sortOptions}
+      <PublicationSearchSelect label="Rol" emptyLabel="Todos los roles" value={role} options={roleOptions}
+        onChange={(role) => updateFilters({ role })} />
+      <PublicationSearchSelect label="Estado" emptyLabel="Todos los estados" value={status} options={statusOptions}
+        onChange={(status) => updateFilters({ status })} />
+      <label className="grid min-w-0 gap-1.5 text-sm text-muted-foreground">
+        <span>Registro desde</span>
+        <Input type="date" aria-label="Fecha de registro desde" className={dateFilterClass}
+          value={registeredFrom} max={registeredTo || "9999-12-31"} aria-invalid={invalidDates || undefined}
+          onChange={(event) => updateFilters({ registeredFrom: event.target.value })} />
+      </label>
+      <label className="grid min-w-0 gap-1.5 text-sm text-muted-foreground">
+        <span>Registro hasta</span>
+        <Input type="date" aria-label="Fecha de registro hasta" className={dateFilterClass}
+          value={registeredTo} min={registeredFrom || undefined} max="9999-12-31" aria-invalid={invalidDates || undefined}
+          onChange={(event) => updateFilters({ registeredTo: event.target.value })} />
+      </label>
+      <SortControl inSearch label="Ordenar usuarios" value={request.sort} options={sortOptions}
         onChange={(sort) => setRequest((previous) => ({ ...previous, sort, page: 1 }))} />
-    </div>
+    </PublicationSearchForm>
+    <p role="status" className="my-4 text-sm text-muted-foreground">
+      {total === undefined ? "" : `${total} ${total === 1 ? "usuario" : "usuarios"}`}
+    </p>
 
     <FieldError>{statusError}</FieldError>
     {invalidDates ? null : !current ? <CardListSkeleton label="Cargando usuarios..." variant="alerts" count={4} /> : current.error ? (
@@ -193,51 +181,38 @@ export function AdminUsersSection() {
     ) : current.users.length === 0 ? (
       <div className="publisher-empty-state" role="status"><UsersRound size={22} aria-hidden="true" /><span>{request.q || hasFilters ? "No hay usuarios que coincidan con la búsqueda." : "No hay usuarios para mostrar."}</span></div>
     ) : <div className="grid content-start gap-4">
-      {current.users.map((user) => <ActivityCard
-        key={user.id}
-        className="admin-user-card"
-        heading="h3"
-        icon={<span className="text-sm font-semibold">{initials(user)}</span>}
-        title={`${user.firstName} ${user.lastName}`}
-        status={<AdminUserBadges user={user} />}
-        actions={<>
-          <Button asChild variant="outline" size="sm"><Link to={`/admin/users/${user.id}`} aria-label={`Ver detalle de ${user.firstName} ${user.lastName}`}>Ver detalle</Link></Button>
-          {user.role !== "admin" && <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              className="ml-auto"
-              type="button"
-              variant="ghost"
-              aria-label={`Acciones para ${user.firstName} ${user.lastName}`}
-              disabled={saving}
-              ref={(button) => {
-                if (button) menuTriggers.current.set(user.id, button);
-                else menuTriggers.current.delete(user.id);
-              }}
-            >
-              <MoreVertical aria-hidden="true" /> Acciones
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            {user.accountStatus === "active" ? (
-              <DropdownMenuItem variant="destructive" className="admin-destructive-action" onSelect={() => {
-                disableMenuTrigger.current = menuTriggers.current.get(user.id);
+      {current.users.map((user) => {
+        const active = user.accountStatus === "active";
+        const name = `${user.firstName} ${user.lastName}`;
+        return <ActivityCard
+          key={user.id}
+          className="admin-user-card"
+          heading="h3"
+          icon={<span className="text-sm font-semibold">{initials(user)}</span>}
+          title={name}
+          status={<AdminUserBadges user={user} />}
+          actions={<div className="ml-auto flex flex-wrap justify-end gap-2">
+            {user.role !== "admin" && <Button type="button" variant="ghost" size="sm" disabled={saving}
+              className={active ? "admin-destructive-action text-destructive hover:bg-destructive/10 hover:text-destructive dark:hover:bg-destructive/10" : undefined}
+              onClick={(event) => {
+                if (!active) {
+                  void changeStatus(user.id, "active");
+                  return;
+                }
+                disableTrigger.current = event.currentTarget;
                 setDisableError("");
                 setDisabling(user);
               }}>
-                <UserX aria-hidden="true" />Deshabilitar
-              </DropdownMenuItem>
-            ) : (
-              <DropdownMenuItem onSelect={() => void changeStatus(user.id, "active")}>
-                <UserCheck aria-hidden="true" />Reactivar
-              </DropdownMenuItem>
-            )}
-          </DropdownMenuContent>
-          </DropdownMenu>}
-        </>}
-      >
-        <AdminUserDetails user={user} />
-      </ActivityCard>)}
+              {active ? <><UserX aria-hidden="true" /> Deshabilitar</> : <><UserCheck aria-hidden="true" /> Reactivar</>}
+            </Button>}
+            <Button asChild variant="outline" size="sm">
+              <Link to={`/admin/users/${user.id}`} aria-label={`Ver detalle de ${name}`}><Eye aria-hidden="true" /> Ver detalle</Link>
+            </Button>
+          </div>}
+        >
+          <AdminUserDetails user={user} />
+        </ActivityCard>;
+      })}
     </div>}
     <PublicationPagination label="Paginación de usuarios" page={request.page} totalPages={current?.pagination?.totalPages ?? 0}
       onPageChange={(page) => setRequest((previous) => ({ ...previous, page }))} />
@@ -245,7 +220,8 @@ export function AdminUsersSection() {
     <AlertDialog open={Boolean(disabling)} onOpenChange={(open) => { if (!open && !saving) setDisabling(null); }}>
       <AlertDialogContent onCloseAutoFocus={(event) => {
         event.preventDefault();
-        disableMenuTrigger.current?.focus({ preventScroll: true });
+        const target = disableTrigger.current?.isConnected ? disableTrigger.current : searchInput.current;
+        target?.focus({ preventScroll: true });
       }}>
         <AlertDialogHeader>
           <AlertDialogTitle>¿Deshabilitar esta cuenta?</AlertDialogTitle>

@@ -187,13 +187,12 @@ describe("diseño del panel administrador", () => {
     const user = userEvent.setup();
     render(<MemoryRouter initialEntries={["/admin?tab=users"]}><AdminDashboard /></MemoryRouter>);
 
-    const menuButton = await screen.findByRole("button", { name: "Acciones para Ana Pérez" });
-    await user.click(menuButton);
-    const menu = within(screen.getByRole("menu", { name: "Acciones para Ana Pérez" }));
-    expect(menu.queryByRole("menuitem", { name: "Editar datos" })).toBeNull();
-    const disableItem = menu.getByRole("menuitem", { name: "Deshabilitar" });
-    expect(disableItem.getAttribute("data-variant")).toBe("destructive");
-    await user.click(disableItem);
+    const card = within(await screen.findByRole("article"));
+    const disableButton = card.getByRole("button", { name: "Deshabilitar" });
+    const detailLink = card.getByRole("link", { name: "Ver detalle de Ana Pérez" });
+    expect(disableButton.nextElementSibling).toBe(detailLink);
+    expect(detailLink.querySelector('svg[aria-hidden="true"]')).toBeTruthy();
+    await user.click(disableButton);
 
     const dialog = within(await screen.findByRole("alertdialog", { name: "¿Deshabilitar esta cuenta?" }));
     expect(dialog.getByText(/Ana Pérez perderá el acceso/)).toBeTruthy();
@@ -202,12 +201,11 @@ describe("diseño del panel administrador", () => {
     expect(disableUserMock).not.toHaveBeenCalled();
     await user.click(cancel);
     expect(screen.queryByRole("alertdialog")).toBeNull();
-    await waitFor(() => expect(document.activeElement).toBe(menuButton));
-    const card = within(screen.getByRole("article"));
+    await waitFor(() => expect(document.activeElement).toBe(disableButton));
     expect(card.getByText("Activo")).toBeTruthy();
     expect(disableUserMock).not.toHaveBeenCalled();
 
-    await user.keyboard("{Enter}{End}{Enter}");
+    await user.keyboard("{Enter}");
     const confirmation = within(await screen.findByRole("alertdialog"));
     await user.click(confirmation.getByRole("button", { name: "Deshabilitar" }));
     expect((await confirmation.findByRole("alert")).textContent).toBe("No se pudo deshabilitar la cuenta.");
@@ -218,10 +216,7 @@ describe("diseño del panel administrador", () => {
     expect(await card.findByText("Deshabilitado")).toBeTruthy();
     expect(screen.queryByRole("alertdialog")).toBeNull();
 
-    await user.click(menuButton);
-    const reactivateItem = screen.getByRole("menuitem", { name: "Reactivar" });
-    expect(reactivateItem.getAttribute("data-variant")).toBe("default");
-    await user.click(reactivateItem);
+    await user.click(card.getByRole("button", { name: "Reactivar" }));
     expect(reactivateUserMock).toHaveBeenCalledWith(adminUser.id);
     expect(await card.findByText("Activo")).toBeTruthy();
     expect(screen.queryByRole("alertdialog")).toBeNull();
@@ -252,8 +247,12 @@ describe("diseño del panel administrador", () => {
       <Route path="/admin/users/:id" element={<AdminUserDetail />} />
     </Routes></MemoryRouter>);
 
-    await user.selectOptions(screen.getByRole("combobox", { name: "Rol" }), "publisher");
-    await user.selectOptions(screen.getByRole("combobox", { name: "Estado de la cuenta" }), "active");
+    screen.getByRole("combobox", { name: "Rol" }).focus();
+    await user.keyboard("{Enter}");
+    await user.click(await screen.findByRole("option", { name: "Publicador" }));
+    screen.getByRole("combobox", { name: "Estado" }).focus();
+    await user.keyboard("{Enter}");
+    await user.click(await screen.findByRole("option", { name: "Activo" }));
     fireEvent.change(screen.getByLabelText("Fecha de registro desde"), { target: { value: "2026-01-01" } });
     fireEvent.change(screen.getByLabelText("Fecha de registro hasta"), { target: { value: "2026-02-01" } });
     await waitFor(() => expect(usersMock).toHaveBeenLastCalledWith({

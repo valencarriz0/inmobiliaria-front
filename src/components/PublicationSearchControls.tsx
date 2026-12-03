@@ -5,18 +5,20 @@ import { cn } from "../lib/utils";
 import { SearchTextInput } from "./SearchTextInput";
 import SortControl from "./SortControl";
 
-export function PublicationSearchForm({ label, children, advanced, columns, onClear }: {
+export function PublicationSearchForm({ label, children, advanced, columns, onClear, clearLabel = "Limpiar filtros", clearDisabled }: {
   label: string;
   children: ReactNode;
   advanced?: ReactNode;
   columns: string;
   onClear: () => void;
+  clearLabel?: string;
+  clearDisabled?: boolean;
 }) {
   return (
     <div role="search" aria-label={label} className="w-full border-b pb-6">
       <div className={cn("grid grid-cols-2 items-start gap-3 lg:gap-2", columns)}>
         {children}
-        <Button type="button" variant="outline" aria-label="Limpiar filtros" className="h-12 w-full min-w-0 bg-background px-2 font-normal shadow-none hover:bg-muted hover:text-foreground" onClick={onClear}>Limpiar</Button>
+        <Button type="button" variant="outline" aria-label={clearLabel} className="h-12 w-full min-w-0 bg-background px-2 font-normal shadow-none hover:bg-muted hover:text-foreground" disabled={clearDisabled} onClick={onClear}>Limpiar</Button>
       </div>
       {advanced}
     </div>

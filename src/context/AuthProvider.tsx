@@ -112,6 +112,16 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
     return response.user;
   }, []);
 
+  const resignPublishing = useCallback(async () => {
+    const token = getAuthToken();
+    const response = await userService.resignMyPublishing();
+    if (getAuthToken() === token) {
+      setUser((current) => current?.id === response.user.id ? response.user : current);
+      setOwnedPropertyIds(new Set());
+    }
+    return response;
+  }, []);
+
   const refreshFavorites = useCallback(async () => {
     if (!user || !canManageFavorites(user)) {
       setFavoriteIds([]);
@@ -191,6 +201,7 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
     logout,
     refreshUser,
     updateProfile,
+    resignPublishing,
     favoriteIds: visibleFavoriteIds,
     favoritesLoading,
     favoritesError,
@@ -201,7 +212,7 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
     authDialog,
     setAuthDialog,
     openAuthDialog: (dialog: Exclude<AuthDialog, null>) => setAuthDialog(dialog),
-  }), [authDialog, changePassword, favoritesError, favoritesLoading, isLoading, login, logout, ownedPropertyIds, pendingFavoriteIds, refreshFavorites, refreshUser, register, registerPublicPublisherApplication, toggleFavorite, updateProfile, user, verifyEmail, visibleFavoriteIds]);
+  }), [authDialog, changePassword, favoritesError, favoritesLoading, isLoading, login, logout, ownedPropertyIds, pendingFavoriteIds, refreshFavorites, refreshUser, register, registerPublicPublisherApplication, resignPublishing, toggleFavorite, updateProfile, user, verifyEmail, visibleFavoriteIds]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

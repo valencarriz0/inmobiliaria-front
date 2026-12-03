@@ -1,4 +1,4 @@
-import type { AuthUser, PublisherProfile, UpdateProfileInput } from "../types/user.ts";
+import type { AuthUser, PublisherPermissionChangeResponse, PublisherProfile, UpdateProfileInput } from "../types/user.ts";
 import { apiRequest } from "./api.ts";
 import { getAuthToken } from "./authStorage.ts";
 
@@ -22,4 +22,8 @@ export function updateMyPublisherProfile(body: Partial<Pick<PublisherProfile, "t
   return apiRequest<{ publisherProfile: PublisherProfile }>("/users/me/publisher-profile", {
     method: "PATCH", token: getAuthToken(), body,
   });
+}
+
+export function resignMyPublishing() {
+  return apiRequest<PublisherPermissionChangeResponse>("/users/me/publisher-resignation", { method: "POST", token: getAuthToken() });
 }

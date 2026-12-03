@@ -51,3 +51,23 @@ describe("NotificationsMenu del administrador", () => {
     expect(navigateMock).toHaveBeenCalledWith("/admin?tab=applications");
   });
 });
+
+it("actualiza el rol de la sesión al recibir el aviso de retiro y abre el perfil", async () => {
+  const refreshUser = vi.fn();
+  useAuthMock.mockReturnValue({ user: { id: "publisher-1", role: "publisher" }, refreshUser });
+  const revocation = {
+    ...notification, type: "publishing_revoked", title: "Permisos de publicación retirados",
+    message: "Tu cuenta ahora es de interesado.", publisherApplicationId: null,
+  };
+  listMock.mockResolvedValue({ notifications: [revocation], unreadCount: 1 });
+  readMock.mockResolvedValue({ notification: revocation });
+  const user = userEvent.setup();
+  render(<MemoryRouter><NotificationsMenu /></MemoryRouter>);
+
+  const menu = await screen.findByRole("button", { name: "Notificaciones: 1 sin leer" });
+  expect(refreshUser).toHaveBeenCalled();
+  await user.click(menu);
+  await user.click(await screen.findByRole("menuitem", { name: /Permisos de publicación retirados/ }));
+  await waitFor(() => expect(navigateMock).toHaveBeenCalledWith("/profile"));
+  expect(readMock).toHaveBeenCalledWith(revocation.id);
+});

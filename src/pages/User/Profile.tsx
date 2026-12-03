@@ -9,7 +9,7 @@ import UserForm from "../../components/UserForm";
 import { useAuth } from "../../hooks/use-auth";
 import { profileInput } from "../../lib/user-form";
 import { roleHome } from "../../lib/auth-navigation";
-import { canReapplyPublisherApplication, publisherApplicationStatusLabels } from "../../lib/publisher-application";
+import { publisherApplicationStatusLabels } from "../../lib/publisher-application";
 import { ApiError } from "../../services/api";
 import { getMyPublisherApplication } from "../../services/publisherApplicationService";
 import type { PublisherApplication } from "../../types/publisher-application";
@@ -20,7 +20,7 @@ import { Card, CardContent, CardDescription, CardHeader } from "../../components
 import { FieldError } from "../../components/ui/field-error";
 import { InputField } from "../../components/ui/input-field";
 import { Skeleton, SkeletonStatus } from "../../components/ui/skeleton";
-import { ProfileEmailCard, ProfilePublisherCard } from "./ProfileDataCards";
+import { ProfileEmailCard, ProfilePublisherCard, ProfilePublishingAccess } from "./ProfileDataCards";
 import "../Publisher/HomePublisher.css";
 
 const roleLabels = { interested: "Interesado", publisher: "Publicador", admin: "Administrador" } as const;
@@ -175,7 +175,7 @@ export default function Profile() {
     }
   }
   const publisherApplicationCard = (user.role === "interested" || application?.status === "approved") && (
-    !isLoadingApplication && !applicationError && application && canReapplyPublisherApplication(application.status) ? (
+    !isLoadingApplication && !applicationError && application?.status === "rejected" ? (
       <PublisherApplicationRejectionCard
         reason={application.rejectionReason}
         action={<Button asChild><Link to="/become-publisher">Volver a solicitar</Link></Button>}
@@ -188,6 +188,7 @@ export default function Profile() {
             <p className="font-medium">Estado: {publisherApplicationStatusLabels[application.status]}</p>
             {application.status === "pending" && <p className="text-muted-foreground">Tu solicitud está pendiente de revisión.</p>}
             {application.status === "approved" && <><p className="text-muted-foreground">Tu solicitud fue aprobada. Actualizamos tu sesión para habilitar las herramientas de publicador.</p><Button asChild><Link to="/dashboard">Ir al panel de publicador</Link></Button></>}
+            {application.status === "revoked" && <Button asChild><Link to="/become-publisher">Volver a solicitar</Link></Button>}
           </>}
         </CardContent>
       </Card>
@@ -250,6 +251,7 @@ export default function Profile() {
               </Card>
               <ProfileEmailCard key={user.email} />
               {user.role === "publisher" && <ProfilePublisherCard key={user.id} />}
+              <ProfilePublishingAccess key={user.id} isPublisher={user.role === "publisher"} />
               {publisherApplicationCard}
             </Tabs.Content>
             <Tabs.Content className="publisher-tabpanel" value="seguridad" forceMount hidden={activeTab !== "seguridad"}>

@@ -42,13 +42,21 @@ export interface AdminUserDetailResponse {
 }
 export type ProfileCorrectionField = "name" | "email" | "phone" | "taxId" | "agencyName";
 export interface ProfileCorrectionRequest { fields: ProfileCorrectionField[]; reason: string; }
-export interface AdminUserHistoryEntry {
+export type PublisherRevocationReason = "inappropriate_information_or_conduct" | "granted_by_error" | "other";
+export interface PublisherRevocationRequest {
+  reason: PublisherRevocationReason;
+  otherReason?: string;
+  observations?: string;
+}
+export type AdminUserHistoryEntry = {
   id: string;
-  action: "disabled" | "reactivated" | "password_reset_requested" | "correction_requested";
-  details: ProfileCorrectionRequest | null;
   admin: Pick<AuthUser, "id" | "firstName" | "lastName">;
   createdAt: string;
-}
+} & (
+  | { action: "disabled" | "reactivated" | "password_reset_requested"; details: null }
+  | { action: "correction_requested"; details: ProfileCorrectionRequest | null }
+  | { action: "publishing_revoked"; details: (Omit<PublisherRevocationRequest, "reason"> & { reason: PublisherRevocationReason | "user_request" }) | null }
+);
 export interface AdminProperty extends PublisherPropertyDto { publisherId: string; operationType: OperationType; currency: Currency; publicationStatus: "active" | "paused" | "deleted"; }
 export type AdminUpdatedProperty = Omit<AdminProperty, "publisherId" | "publisher">;
 export interface AdminPropertyDetailResponse {

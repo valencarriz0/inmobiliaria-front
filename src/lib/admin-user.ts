@@ -1,4 +1,4 @@
-import type { AdminUser, ProfileCorrectionField } from "../types/admin";
+import type { AdminUser, ProfileCorrectionField, PublisherRevocationReason } from "../types/admin";
 
 export const adminRoleLabels: Record<AdminUser["role"], string> = {
   interested: "Interesado",
@@ -12,6 +12,17 @@ export const profileCorrectionLabels: Record<ProfileCorrectionField, string> = {
   phone: "Teléfono",
   taxId: "CUIT/CUIL",
   agencyName: "Razón social",
+};
+
+export const publisherRevocationReasonLabels: Record<PublisherRevocationReason, string> = {
+  inappropriate_information_or_conduct: "Información y/o conductas inapropiadas",
+  granted_by_error: "Permisos de publicación otorgados por error",
+  other: "Otro motivo",
+};
+
+export const publisherRevocationHistoryLabels = {
+  ...publisherRevocationReasonLabels,
+  user_request: "Solicitud del propio usuario",
 };
 
 export function adminUserError(error: unknown) {

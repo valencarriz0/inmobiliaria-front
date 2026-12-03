@@ -1,16 +1,82 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "../../components/ui/alert-dialog";
 import { Button } from "../../components/ui/button";
 import { Card, CardContent, CardHeader } from "../../components/ui/card";
 import { FieldError } from "../../components/ui/field-error";
 import { InputField } from "../../components/ui/input-field";
 import { Skeleton, SkeletonStatus } from "../../components/ui/skeleton";
+import { useAuth } from "../../hooks/use-auth";
 import { validateTaxId } from "../../lib/user-form";
 import { ApiError } from "../../services/api";
 import { requestEmailChange } from "../../services/authService";
 import { getMyPublisherProfile, updateMyPublisherProfile } from "../../services/userService";
-import type { PublisherProfile } from "../../types/user";
+import type { PublisherPermissionChangeResponse, PublisherProfile } from "../../types/user";
 
 const formError = (error: unknown) => error instanceof ApiError ? error.message : "No se pudieron guardar los cambios. Intentá nuevamente.";
+
+export function ProfilePublishingAccess({ isPublisher }: { isPublisher: boolean }) {
+  const { resignPublishing } = useAuth();
+  const [open, setOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState<Pick<PublisherPermissionChangeResponse, "message" | "emailWarning">>();
+  const noticeRef = useRef<HTMLParagraphElement>(null);
+
+  async function confirmResignation() {
+    if (saving) return;
+    setSaving(true);
+    setError("");
+    try {
+      const { message, emailWarning } = await resignPublishing();
+      setNotice({ message, emailWarning });
+      setOpen(false);
+    } catch (error) {
+      setError(error instanceof ApiError ? error.message : "No se pudo completar la baja. Intentá nuevamente.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (!isPublisher && !notice && !open) return null;
+
+  return <AlertDialog open={open} onOpenChange={(next) => {
+    if (saving) return;
+    setError("");
+    setOpen(next);
+  }}>
+    {isPublisher && <Card className="gap-4 py-4 shadow-none sm:py-5">
+      <CardHeader className="px-4 sm:px-5"><h2 className="text-base font-semibold">Permisos de publicación</h2></CardHeader>
+      <CardContent className="px-4 sm:px-5">
+        <AlertDialogTrigger asChild><Button type="button" variant="outline">Darme de baja como publicador</Button></AlertDialogTrigger>
+      </CardContent>
+    </Card>}
+    {notice && <div className="space-y-1 rounded-lg border bg-accent p-4 text-sm text-accent-foreground">
+      <p ref={noticeRef} role="status" tabIndex={-1} className="font-medium">{notice.message}</p>
+      {notice.emailWarning && <p role="alert">{notice.emailWarning}</p>}
+    </div>}
+    <AlertDialogContent onCloseAutoFocus={(event) => {
+      if (noticeRef.current) {
+        event.preventDefault();
+        noticeRef.current.focus();
+      }
+    }}>
+      <AlertDialogHeader>
+        <AlertDialogTitle>¿Darte de baja como publicador?</AlertDialogTitle>
+        <AlertDialogDescription>
+          Tu cuenta pasará a ser de interesado y tus publicaciones activas quedarán pausadas. Podés seguir buscando y consultando propiedades.
+        </AlertDialogDescription>
+      </AlertDialogHeader>
+      <FieldError>{error}</FieldError>
+      <AlertDialogFooter>
+        <AlertDialogCancel disabled={saving}>Cancelar</AlertDialogCancel>
+        <AlertDialogAction disabled={saving} onClick={(event) => {
+          event.preventDefault();
+          void confirmResignation();
+        }}>{saving ? "Procesando baja..." : "Confirmar baja"}</AlertDialogAction>
+      </AlertDialogFooter>
+    </AlertDialogContent>
+  </AlertDialog>;
+}
 
 export function ProfileEmailCard() {
   const [editing, setEditing] = useState(false);

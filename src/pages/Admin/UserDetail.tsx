@@ -7,10 +7,11 @@ import { PublicationPagination } from "../../components/PublicationSearchControl
 import { Button } from "../../components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../../components/ui/dialog";
 import { FieldError } from "../../components/ui/field-error";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../../components/ui/select";
 import { PUBLICATION_STATUSES } from "../../constants/property";
-import { adminUserError, profileCorrectionLabels } from "../../lib/admin-user";
+import { adminUserError, profileCorrectionLabels, publisherRevocationHistoryLabels, publisherRevocationReasonLabels } from "../../lib/admin-user";
 import { adminService } from "../../services/adminService";
-import type { AdminUserDetailResponse, AdminUserHistoryEntry, Pagination, ProfileCorrectionField } from "../../types/admin";
+import type { AdminUserDetailResponse, AdminUserHistoryEntry, Pagination, ProfileCorrectionField, PublisherRevocationReason } from "../../types/admin";
 import { AdminUserBadges, AdminUserDetails } from "./AdminSections";
 import "../Publisher/HomePublisher.css";
 import "./AdminDashboard.css";
@@ -20,7 +21,14 @@ const historyLabels = {
   reactivated: "Reactivación de cuenta",
   password_reset_requested: "Solicitud de recuperación de contraseña",
   correction_requested: "Solicitud de corrección de datos",
+  publishing_revoked: "Retiro de permisos de publicación",
 } satisfies Record<AdminUserHistoryEntry["action"], string>;
+const userActions = {
+  recovery: { title: "Enviar enlace de recuperación", submit: "Enviar enlace" },
+  correction: { title: "Solicitar corrección de datos", submit: "Solicitar corrección" },
+  revoke: { title: "Quitar permiso de publicador", submit: "Confirmar retiro" },
+};
+type UserAction = keyof typeof userActions;
 const dateAndTime = new Intl.DateTimeFormat("es-AR", {
   dateStyle: "medium", timeStyle: "short", timeZone: "America/Argentina/Buenos_Aires",
 });
@@ -67,10 +75,17 @@ function UserHistory({ id }: { id: string }) {
             <p className="text-sm text-muted-foreground">
               {entry.admin.firstName} {entry.admin.lastName} · <time dateTime={entry.createdAt}>{dateAndTime.format(new Date(entry.createdAt))}</time>
             </p>
-            {entry.details && <>
+            {entry.action === "correction_requested" && entry.details && <>
               <p className="text-sm">{entry.details.fields.map((field) => profileCorrectionLabels[field]).join(", ")}</p>
               <p className="text-sm whitespace-pre-wrap wrap-anywhere">{entry.details.reason}</p>
             </>}
+            {entry.action === "publishing_revoked" && entry.details && <dl className="space-y-1 text-sm">
+              <div><dt className="font-medium">Motivo</dt><dd>{publisherRevocationHistoryLabels[entry.details.reason]}</dd></div>
+              {entry.details.otherReason && <div><dt className="font-medium">Detalle del motivo</dt>
+                <dd className="whitespace-pre-wrap wrap-anywhere">{entry.details.otherReason}</dd></div>}
+              {entry.details.observations && <div><dt className="font-medium">Observaciones internas</dt>
+                <dd className="whitespace-pre-wrap wrap-anywhere">{entry.details.observations}</dd></div>}
+            </dl>}
           </li>)}
         </ol>
         <PublicationPagination label="Paginación del historial administrativo" page={page} totalPages={current.data.pagination.totalPages} onPageChange={setPage} />
@@ -130,13 +145,16 @@ function UserDetailContent({ id }: { id: string }) {
   const [result, setResult] = useState<{ detail?: AdminUserDetailResponse; error?: string }>();
   const [retry, setRetry] = useState(0);
   const [historyRevision, setHistoryRevision] = useState(0);
-  const [action, setAction] = useState<"recovery" | "correction">();
+  const [action, setAction] = useState<UserAction>();
   const [fields, setFields] = useState<ProfileCorrectionField[]>([]);
   const [reason, setReason] = useState("");
+  const [revocationReason, setRevocationReason] = useState<PublisherRevocationReason | "">("");
+  const [observations, setObservations] = useState("");
   const [saving, setSaving] = useState(false);
   const [actionError, setActionError] = useState("");
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useState<{ message: string; emailWarning?: string }>();
   const actionTrigger = useRef<HTMLButtonElement | null>(null);
+  const titleRef = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -154,16 +172,21 @@ function UserDetailContent({ id }: { id: string }) {
   const { user } = result.detail;
   const name = `${user.firstName} ${user.lastName}`;
   const correction = action === "correction";
+  const revocation = action === "revoke";
+  const dialog = action && userActions[action];
+  const detail = result.detail;
   const availableFields: ProfileCorrectionField[] = ["name", "email", "phone"];
   if (user.publisherProfile) availableFields.push("taxId");
   if (user.publisherProfile?.publisherType === "agency") availableFields.push("agencyName");
 
-  function openAction(next: "recovery" | "correction", trigger: HTMLButtonElement) {
+  function openAction(next: UserAction, trigger: HTMLButtonElement) {
     actionTrigger.current = trigger;
     setFields([]);
     setReason("");
+    setRevocationReason("");
+    setObservations("");
     setActionError("");
-    setNotice("");
+    setNotice(undefined);
     setAction(next);
   }
 
@@ -174,18 +197,32 @@ function UserDetailContent({ id }: { id: string }) {
       setActionError("Seleccioná al menos un dato e ingresá el motivo de la solicitud.");
       return;
     }
+    if (revocation && (!revocationReason || (revocationReason === "other" && !reason.trim()))) {
+      setActionError(revocationReason ? "Especificá el motivo del retiro." : "Seleccioná un motivo.");
+      return;
+    }
     setSaving(true);
     setActionError("");
     try {
-      const response = correction
-        ? await adminService.requestUserCorrection(id, { fields, reason: reason.trim() })
-        : await adminService.sendUserPasswordReset(id);
-      setNotice(response.message);
+      if (revocation && revocationReason) {
+        const response = await adminService.revokeUserPublishing(id, {
+          reason: revocationReason,
+          ...(revocationReason === "other" && { otherReason: reason.trim() }),
+          ...(observations.trim() && { observations: observations.trim() }),
+        });
+        setResult({ detail: { ...detail, user: { ...response.user, publisherProfile: null }, publisherStats: null, publications: [] } });
+        setNotice(response);
+      } else {
+        const response = correction
+          ? await adminService.requestUserCorrection(id, { fields, reason: reason.trim() })
+          : await adminService.sendUserPasswordReset(id);
+        setNotice(response);
+      }
       setAction(undefined);
       setHistoryRevision((value) => value + 1);
     } catch (error) {
       setActionError(adminUserError(error));
-      if (!correction) setHistoryRevision((value) => value + 1);
+      if (action === "recovery") setHistoryRevision((value) => value + 1);
     } finally {
       setSaving(false);
     }
@@ -195,7 +232,7 @@ function UserDetailContent({ id }: { id: string }) {
     <section className="admin-user-detail space-y-4 rounded-xl border bg-background p-5" aria-labelledby="user-detail-title">
       <div className="flex flex-wrap justify-between gap-3">
         <div>
-          <h1 id="user-detail-title" className="text-2xl font-semibold wrap-anywhere">{name}</h1>
+          <h1 id="user-detail-title" ref={titleRef} tabIndex={-1} className="text-2xl font-semibold wrap-anywhere">{name}</h1>
           <p className="text-sm text-muted-foreground">Detalle de la cuenta</p>
         </div>
         <AdminUserBadges user={user} />
@@ -206,21 +243,28 @@ function UserDetailContent({ id }: { id: string }) {
         {user.accountStatus === "active" && <Button variant="outline" onClick={(event) => openAction("recovery", event.currentTarget)}>
           Enviar enlace de recuperación
         </Button>}
+        {user.role === "publisher" && <Button variant="outline" onClick={(event) => openAction("revoke", event.currentTarget)}>
+          Quitar permiso de publicador
+        </Button>}
       </div>
-      {notice && <p role="status" className="admin-success-notice">{notice}</p>}
+      {notice && <p role="status" className="admin-success-notice">{notice.message}</p>}
+      {notice?.emailWarning && <p role="alert" className="text-sm">{notice.emailWarning}</p>}
     </section>
     <PublisherPublications detail={result.detail} />
     <UserHistory key={historyRevision} id={id} />
     <Dialog open={Boolean(action)} onOpenChange={(open) => { if (!open && !saving) setAction(undefined); }}>
       <DialogContent className="max-h-[90dvh] overflow-y-auto" showCloseButton={false} onCloseAutoFocus={(event) => {
         event.preventDefault();
-        actionTrigger.current?.focus({ preventScroll: true });
+        const target = actionTrigger.current?.isConnected ? actionTrigger.current : titleRef.current;
+        target?.focus({ preventScroll: true });
       }}>
         <DialogHeader>
-          <DialogTitle>{correction ? "Solicitar corrección de datos" : "Enviar enlace de recuperación"}</DialogTitle>
-          <DialogDescription className="wrap-anywhere">{correction
-            ? `La solicitud se enviará a ${user.publisherProfile?.agencyName || name} en sus notificaciones.`
-            : `El enlace se enviará al correo registrado ${user.email}.`}</DialogDescription>
+          <DialogTitle>{dialog?.title}</DialogTitle>
+          <DialogDescription className="wrap-anywhere">{revocation
+            ? `${name} pasará a ser usuario interesado. Sus publicaciones activas quedarán pausadas.`
+            : correction
+              ? `La solicitud se enviará a ${user.publisherProfile?.agencyName || name} en sus notificaciones.`
+              : `El enlace se enviará al correo registrado ${user.email}.`}</DialogDescription>
         </DialogHeader>
         <form className="space-y-4" onSubmit={(event) => void submit(event)}>
           {correction && <>
@@ -239,10 +283,39 @@ function UserDetailContent({ id }: { id: string }) {
                 onChange={(event) => setReason(event.target.value)} />
             </label>
           </>}
+          {revocation && <>
+            <div className="grid min-w-0 gap-1.5 text-sm font-medium">
+              <label htmlFor="publisher-revocation-reason">Motivo del retiro</label>
+              <Select required value={revocationReason} disabled={saving} onValueChange={(value) => {
+                setRevocationReason(value as PublisherRevocationReason);
+                setReason("");
+              }}>
+                <SelectTrigger id="publisher-revocation-reason" className="w-full min-w-0">
+                  <SelectValue placeholder="Seleccioná un motivo" />
+                </SelectTrigger>
+                <SelectContent className="max-w-[var(--radix-select-trigger-width)]">
+                  {Object.entries(publisherRevocationReasonLabels).map(([value, label]) =>
+                    <SelectItem key={value} value={value}>{label}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+            {revocationReason === "other" && <label className="grid gap-1.5 text-sm font-medium">
+              Especificá el motivo
+              <textarea required maxLength={1000} rows={3} value={reason} disabled={saving}
+                className="rounded-md border bg-transparent p-3 font-normal focus-visible:outline-primary"
+                onChange={(event) => setReason(event.target.value)} />
+            </label>}
+            <label className="grid gap-1.5 text-sm font-medium">
+              Observaciones internas (opcional)
+              <textarea maxLength={1000} rows={3} value={observations} disabled={saving}
+                className="rounded-md border bg-transparent p-3 font-normal focus-visible:outline-primary"
+                onChange={(event) => setObservations(event.target.value)} />
+            </label>
+          </>}
           <FieldError>{actionError}</FieldError>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => setAction(undefined)} disabled={saving}>Cancelar</Button>
-            <Button type="submit" disabled={saving}>{saving ? "Enviando..." : correction ? "Solicitar corrección" : "Enviar enlace"}</Button>
+            <Button type="submit" disabled={saving}>{saving ? (revocation ? "Retirando permiso..." : "Enviando...") : dialog?.submit}</Button>
           </DialogFooter>
         </form>
       </DialogContent>

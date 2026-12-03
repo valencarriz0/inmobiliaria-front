@@ -58,6 +58,10 @@ export interface AuthResponse {
 }
 export interface RegisterResponse { user: AuthUser; verificationRequired: true; message: string; }
 export interface MessageResponse { message: string; }
+export interface PublisherPermissionChangeResponse extends MessageResponse {
+  user: AuthUser;
+  emailWarning?: string;
+}
 export interface ForgotPasswordInput { email: string; }
 export interface ResetPasswordInput { token: string; password: string; passwordConfirm: string; }
 export interface ChangePasswordInput { currentPassword: string; newPassword: string; newPasswordConfirm: string; }

@@ -622,6 +622,7 @@
 }
 
 .publisher-status.is-disabled,
+.publisher-status.is-revoked,
 .publisher-status.is-rejected {
   background: #f7dddd;
   color: #9b3f3f;

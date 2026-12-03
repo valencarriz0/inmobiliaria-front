@@ -11,12 +11,34 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import { Skeleton, SkeletonStatus } from "./ui/skeleton";
 
 export default function NotificationsMenu() {
-  const { user } = useAuth(); const navigate = useNavigate(); const [notifications, setNotifications] = useState<AppNotification[]>([]); const [unreadCount, setUnreadCount] = useState(0); const [loading, setLoading] = useState(false); const [error, setError] = useState("");
-  const load = useCallback(async () => { if (!user) return; setLoading(true); try { const result = await notificationService.list(); setNotifications(result.notifications); setUnreadCount(result.unreadCount); setError(""); } catch { setError("No se pudieron cargar las notificaciones."); } finally { setLoading(false); } }, [user]);
+  const { user, refreshUser } = useAuth();
+  const userId = user?.id;
+  const userRole = user?.role;
+  const navigate = useNavigate(); const [notifications, setNotifications] = useState<AppNotification[]>([]); const [unreadCount, setUnreadCount] = useState(0); const [loading, setLoading] = useState(false); const [error, setError] = useState("");
+  const load = useCallback(async () => {
+    if (!userId) return;
+    setLoading(true);
+    try {
+      const result = await notificationService.list();
+      setNotifications(result.notifications);
+      setUnreadCount(result.unreadCount);
+      setError("");
+      const latestPermissionChange = result.notifications.find(({ type }) => type === "publisher_approved" || type === "publishing_revoked");
+      if (userRole === "publisher" && latestPermissionChange?.type === "publishing_revoked") void refreshUser();
+    } catch {
+      setError("No se pudieron cargar las notificaciones.");
+    } finally {
+      setLoading(false);
+    }
+  }, [refreshUser, userId, userRole]);
   useEffect(() => { void load(); }, [load]);
   useEffect(() => {
     window.addEventListener("inmuconnect:notifications-updated", load);
-    return () => window.removeEventListener("inmuconnect:notifications-updated", load);
+    window.addEventListener("focus", load);
+    return () => {
+      window.removeEventListener("inmuconnect:notifications-updated", load);
+      window.removeEventListener("focus", load);
+    };
   }, [load]);
   const open = async (notification: AppNotification) => { if (!notification.readAt && notification.type !== "new_consultation") { try { await notificationService.read(notification.id); setNotifications((items) => items.map((item) => item.id === notification.id ? { ...item, readAt: new Date().toISOString() } : item)); setUnreadCount((count) => Math.max(0, count - 1)); } catch { setError("No se pudo actualizar la notificación."); return; } } navigate(notificationDestination(notification)); };
   const readAll = async () => {

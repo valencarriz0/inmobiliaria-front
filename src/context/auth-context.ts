@@ -1,5 +1,5 @@
 import { createContext } from "react";
-import type { AuthUser, ChangePasswordInput, LoginInput, RegisterInput, RegisterResponse, UpdateProfileInput, VerifyEmailResponse } from "../types/user";
+import type { AuthUser, ChangePasswordInput, LoginInput, PublisherPermissionChangeResponse, RegisterInput, RegisterResponse, UpdateProfileInput, VerifyEmailResponse } from "../types/user";
 import type { PublicPublisherApplicationInput, PublisherApplication } from "../types/publisher-application";
 
 export type AuthDialog = "login" | "register" | "favorite" | "forgot-password" | "verification" | null;
@@ -16,6 +16,7 @@ export interface AuthContextValue {
   logout: () => void;
   refreshUser: () => Promise<AuthUser | null>;
   updateProfile: (data: UpdateProfileInput) => Promise<AuthUser>;
+  resignPublishing: () => Promise<PublisherPermissionChangeResponse>;
   favoriteIds: string[];
   favoritesLoading: boolean;
   favoritesError: string | null;

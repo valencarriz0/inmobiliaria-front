@@ -134,9 +134,10 @@ test("un error de red de publisher applications se transforma en ApiError", asyn
   }));
 });
 
-test("los estados tienen etiquetas y sólo una rechazada permite volver a solicitar", () => {
-  assert.deepEqual(publisherApplicationStatusLabels, { pending: "Pendiente", approved: "Aprobada", rejected: "Rechazada" });
+test("los estados tienen etiquetas y permiten volver a solicitar después de un rechazo o retiro", () => {
+  assert.deepEqual(publisherApplicationStatusLabels, { pending: "Pendiente", approved: "Aprobada", rejected: "Rechazada", revoked: "Permiso retirado" });
   assert.equal(canReapplyPublisherApplication("pending"), false);
   assert.equal(canReapplyPublisherApplication("approved"), false);
   assert.equal(canReapplyPublisherApplication("rejected"), true);
+  assert.equal(canReapplyPublisherApplication("revoked"), true);
 });

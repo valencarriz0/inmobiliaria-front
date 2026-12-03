@@ -129,6 +129,12 @@ export default function PublisherRegistration({ mode }: { mode: "visitor" | "int
           action={<Button type="button" onClick={() => { setApplication(null); setFormError(""); }}>Volver a solicitar</Button>}
         />
       )}
+      {application?.status === "revoked" && (
+        <section className="space-y-4">
+          <h2 className="text-xl font-semibold">Permiso de publicación retirado</h2>
+          <Button type="button" onClick={() => { setApplication(null); setFormError(""); }}>Volver a solicitar</Button>
+        </section>
+      )}
       {application?.status === "approved" && (
         <section className="space-y-4">
           <h2 className="text-xl font-semibold">Solicitud {publisherApplicationStatusLabels.approved}</h2>

@@ -19,6 +19,7 @@ const reactivateUserMock = vi.hoisted(() => vi.fn());
 const userDetailMock = vi.hoisted(() => vi.fn());
 const userHistoryMock = vi.hoisted(() => vi.fn());
 const requestCorrectionMock = vi.hoisted(() => vi.fn());
+const revokePublishingMock = vi.hoisted(() => vi.fn());
 const sendRecoveryMock = vi.hoisted(() => vi.fn());
 const applicationsMock = vi.hoisted(() => vi.fn());
 const publisherPropertyMock = vi.hoisted(() => vi.fn());
@@ -36,6 +37,7 @@ vi.mock("../src/services/adminService", () => ({ adminService: {
   user: userDetailMock,
   userHistory: userHistoryMock,
   requestUserCorrection: requestCorrectionMock,
+  revokeUserPublishing: revokePublishingMock,
   sendUserPasswordReset: sendRecoveryMock,
   property: propertyMock,
   updateProperty: updatePropertyMock,
@@ -79,6 +81,59 @@ const activity = { views: 8, consultations: 2 };
 
 describe("diseño del panel administrador", () => {
   afterEach(() => vi.resetAllMocks());
+
+  it("retira permisos con motivo obligatorio y muestra el nuevo rol y el historial", async () => {
+    const publisher = {
+      ...adminUser, role: "publisher", publisherProfile: { publisherType: "individual", taxId: "20123456789" },
+    };
+    const pagination = { page: 1, totalPages: 1 };
+    userDetailMock.mockResolvedValue({ user: publisher, publisherStats: null, publications: [] });
+    userHistoryMock.mockResolvedValueOnce({ history: [{
+      id: "previous-1", action: "publishing_revoked", details: { reason: "user_request" },
+      admin: { firstName: "Admin", lastName: "InmuConnect" }, createdAt: "2026-01-09T12:00:00Z",
+    }], pagination }).mockResolvedValue({
+      history: [{
+        id: "revocation-1", action: "publishing_revoked", details: {
+          reason: "other", otherReason: "Detalle comunicado", observations: "Nota interna",
+        }, admin: { firstName: "Admin", lastName: "InmuConnect" }, createdAt: "2026-01-10T12:00:00Z",
+      }], pagination,
+    });
+    revokePublishingMock.mockResolvedValue({ user: adminUser, message: "Se retiraron los permisos de publicación." });
+    const user = userEvent.setup();
+    render(<MemoryRouter initialEntries={["/admin/users/u1"]}>
+      <Routes><Route path="/admin/users/:id" element={<AdminUserDetail />} /></Routes>
+    </MemoryRouter>);
+
+    expect(await screen.findByText("Solicitud del propio usuario")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Quitar permiso de publicador" }));
+    const dialog = within(screen.getByRole("dialog", { name: "Quitar permiso de publicador" }));
+    const select = dialog.getByRole("combobox", { name: "Motivo del retiro" });
+    expect(select.textContent).toBe("Seleccioná un motivo");
+    const confirm = dialog.getByRole("button", { name: "Confirmar retiro" });
+    await user.click(confirm);
+    expect(revokePublishingMock).not.toHaveBeenCalled();
+    select.focus();
+    await user.keyboard("{Enter}");
+    const options = await screen.findAllByRole("option");
+    expect(options.map((option) => option.textContent)).toEqual([
+      "Información y/o conductas inapropiadas", "Permisos de publicación otorgados por error", "Otro motivo",
+    ]);
+    await user.click(screen.getByRole("option", { name: "Otro motivo" }));
+    await user.click(confirm);
+    expect(revokePublishingMock).not.toHaveBeenCalled();
+
+    await user.type(dialog.getByRole("textbox", { name: "Especificá el motivo" }), "Detalle comunicado");
+    await user.type(dialog.getByRole("textbox", { name: "Observaciones internas (opcional)" }), "Nota interna");
+    await user.click(confirm);
+    expect(revokePublishingMock).toHaveBeenCalledWith("u1", {
+      reason: "other", otherReason: "Detalle comunicado", observations: "Nota interna",
+    });
+    expect(await screen.findByText("Interesado")).toBeTruthy();
+    expect(await screen.findByText("Retiro de permisos de publicación")).toBeTruthy();
+    expect(screen.getByText("Otro motivo")).toBeTruthy();
+    expect(screen.getByText("Detalle comunicado")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Quitar permiso de publicador" })).toBeNull();
+  });
 
   it("integra publicaciones, usuarios y solicitudes como tabs con acceso directo", async () => {
     propertiesMock.mockResolvedValue({ properties: [], pagination: { total: 0 } });

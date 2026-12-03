@@ -1,21 +1,59 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { expect, it, vi } from "vitest";
 import Profile from "../src/pages/User/Profile";
 import { ApiError } from "../src/services/api";
 
-const { changePassword, logout, updateProfile } = vi.hoisted(() => ({ changePassword: vi.fn(), logout: vi.fn(), updateProfile: vi.fn() }));
+const { changePassword, logout, updateProfile, resignPublishing, currentRole } = vi.hoisted(() => ({
+  changePassword: vi.fn(), logout: vi.fn(), updateProfile: vi.fn(), resignPublishing: vi.fn(), currentRole: vi.fn(() => "publisher"),
+}));
 
 vi.mock("../src/hooks/use-auth", () => ({
   useAuth: () => ({
-    user: { firstName: "Martina", lastName: "Costa", email: "martina@example.com", phone: "+54 11 5555 0100", role: "publisher", accountStatus: "active" },
+    user: { id: "publisher-1", firstName: "Martina", lastName: "Costa", email: "martina@example.com", phone: "+54 11 5555 0100", role: currentRole(), accountStatus: "active" },
     changePassword,
     logout,
     updateProfile,
+    resignPublishing,
   }),
 }));
 vi.mock("../src/components/HeaderUser", () => ({ default: () => null }));
+vi.mock("../src/services/publisherApplicationService", () => ({
+  getMyPublisherApplication: async () => ({ application: null }),
+}));
+
+it("pide confirmación antes de la baja y muestra el nuevo rol al completarla", async () => {
+  const app = <MemoryRouter initialEntries={["/profile"]}><Profile /></MemoryRouter>;
+  const view = render(app);
+  const user = userEvent.setup();
+  const button = screen.getByRole("button", { name: "Darme de baja como publicador" });
+  await user.click(button);
+  let modal = within(screen.getByRole("alertdialog", { name: "¿Darte de baja como publicador?" }));
+  expect(modal.getByText(/tus publicaciones activas quedarán pausadas/)).toBeTruthy();
+  await user.click(modal.getByRole("button", { name: "Cancelar" }));
+  expect(resignPublishing).not.toHaveBeenCalled();
+
+  resignPublishing.mockRejectedValueOnce(new ApiError(0, "No se pudo conectar con el servidor."));
+  resignPublishing.mockResolvedValueOnce({ message: "Te diste de baja como publicador." });
+  await user.click(button);
+  modal = within(screen.getByRole("alertdialog", { name: "¿Darte de baja como publicador?" }));
+  const confirm = modal.getByRole("button", { name: "Confirmar baja" });
+  await user.click(confirm);
+  expect(await modal.findByText("No se pudo conectar con el servidor.")).toBeTruthy();
+  await user.click(confirm);
+  expect(await screen.findByText("Te diste de baja como publicador.")).toBeTruthy();
+
+  currentRole.mockReturnValueOnce("interested").mockReturnValue("interested");
+  try {
+    view.rerender(<MemoryRouter initialEntries={["/profile"]}><Profile /></MemoryRouter>);
+    expect(await screen.findByText("Interesado")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Darme de baja como publicador" })).toBeNull();
+    expect(screen.getByText("Te diste de baja como publicador.")).toBeTruthy();
+  } finally {
+    currentRole.mockReturnValue("publisher");
+  }
+});
 
 function PasswordChangedPage() {
   const { state } = useLocation();

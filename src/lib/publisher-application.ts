@@ -4,8 +4,9 @@ export const publisherApplicationStatusLabels: Record<PublisherApplicationStatus
   pending: "Pendiente",
   approved: "Aprobada",
   rejected: "Rechazada",
+  revoked: "Permiso retirado",
 };
 
 export function canReapplyPublisherApplication(status: PublisherApplicationStatus) {
-  return status === "rejected";
+  return status === "rejected" || status === "revoked";
 }

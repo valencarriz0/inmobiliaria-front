@@ -14,10 +14,10 @@ import { ApiError } from "../../services/api";
 import { approvePublisherApplication, getAdminPublisherApplications, rejectPublisherApplication } from "../../services/publisherApplicationService";
 import type { PublisherApplicationStatus, PublisherApplicationStatusFilter, PublisherApplicationWithApplicant } from "../../types/publisher-application";
 
-const statuses: PublisherApplicationStatus[] = ["pending", "approved", "rejected"];
+const statuses: PublisherApplicationStatus[] = ["pending", "approved", "rejected", "revoked"];
 const sortOptions = [["oldest", "Más antiguas"], ["recent", "Más recientes"]] as const;
 type ApplicationSort = typeof sortOptions[number][0];
-const emptyStatusLabels: Record<PublisherApplicationStatus, string> = { pending: "pendientes", approved: "aprobadas", rejected: "rechazadas" };
+const emptyStatusLabels: Record<PublisherApplicationStatus, string> = { pending: "pendientes", approved: "aprobadas", rejected: "rechazadas", revoked: "con permiso retirado" };
 const message = (error: unknown) => error instanceof ApiError ? error.message : "No se pudo completar la operación. Intentá nuevamente.";
 
 function initials(item: PublisherApplicationWithApplicant) {

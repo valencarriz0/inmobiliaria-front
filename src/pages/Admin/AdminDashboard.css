@@ -57,7 +57,55 @@
 
 @media (min-width: 640px) {
   .admin-card-details { margin-inline-start: 52px; }
-  .admin-user-detail .admin-card-details { margin-inline-start: 0; }
+}
+
+.admin-user-detail-page .page-content {
+  padding-top: 12px;
+}
+
+.admin-user-detail-panel {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--tab-card-radius);
+  background: var(--background);
+  box-shadow: 0 3px 14px rgb(23 23 23 / 4%);
+  padding: clamp(16px, 2.5vw, 24px);
+}
+
+.admin-user-detail-page :is(.admin-role-badge, .publisher-status) {
+  min-height: 1.375rem;
+  padding: 0.1875rem 0.5rem;
+  line-height: 1rem;
+}
+
+.admin-user-detail .admin-card-details {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-top: 0;
+  margin-inline-start: 0;
+  border-top: 1px solid var(--border);
+  padding-top: 16px;
+}
+
+.admin-user-detail .admin-card-details dt {
+  color: color-mix(in srgb, var(--foreground) 70%, var(--background));
+  font-size: 12px;
+}
+
+.admin-user-detail .admin-card-details dd {
+  margin-top: 2px;
+  font-weight: 500;
+}
+
+@media (max-width: 479px) {
+  .admin-user-detail .admin-card-details > div:first-child {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (min-width: 768px) {
+  .admin-user-detail .admin-card-details {
+    grid-template-columns: minmax(0, 1.45fr) repeat(3, minmax(0, 1fr));
+  }
 }
 
 .admin-role-badge.is-interested {
@@ -72,14 +120,6 @@
 .admin-role-badge.is-admin {
   background: var(--muted);
   color: var(--foreground);
-}
-
-.admin-destructive-action {
-  --destructive: #9b3f3f;
-}
-
-.dark .admin-destructive-action {
-  --destructive: #f7dddd;
 }
 
 .admin-application-status.is-approved {

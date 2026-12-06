@@ -1,15 +1,21 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
+import { ArrowRight, ChevronRight, CircleAlert, CircleCheck, ClipboardPen, Eye, Heart, History, House, ImageIcon, Mail, MessageCircle, Pause, ShieldMinus } from "lucide-react";
+import ActivityCard from "../../components/ActivityCard";
 import BotonVolver from "../../components/BotonVolver";
 import HeaderUser from "../../components/HeaderUser";
 import { CardListSkeleton } from "../../components/LoadingSkeletons";
 import { PublicationPagination } from "../../components/PublicationSearchControls";
+import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../../components/ui/dialog";
 import { FieldError } from "../../components/ui/field-error";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../../components/ui/select";
+import { Skeleton, SkeletonStatus } from "../../components/ui/skeleton";
+import { Textarea } from "../../components/ui/textarea";
 import { PUBLICATION_STATUSES } from "../../constants/property";
 import { adminUserError, profileCorrectionLabels, publisherRevocationHistoryLabels, publisherRevocationReasonLabels } from "../../lib/admin-user";
+import { formatPublicLocation } from "../../lib/formatters";
 import { adminService } from "../../services/adminService";
 import type { AdminUserDetailResponse, AdminUserHistoryEntry, Pagination, ProfileCorrectionField, PublisherRevocationReason } from "../../types/admin";
 import { AdminUserBadges, AdminUserDetails } from "./AdminSections";
@@ -35,11 +41,16 @@ const dateAndTime = new Intl.DateTimeFormat("es-AR", {
 const formatNumber = new Intl.NumberFormat("es-AR");
 const usersPath = "/admin?tab=users";
 const publicationsPerPage = 10;
+const sectionTitleClass = "font-grotesk text-lg leading-tight font-semibold tracking-tight";
+const sectionIconClass = "grid size-10 shrink-0 place-items-center rounded-xl bg-accent text-accent-foreground";
+const emptyStateClass = "rounded-lg border border-dashed border-border px-4 py-5 text-sm text-foreground/70";
+const actionButtonClass = "max-[460px]:w-full max-[460px]:justify-start";
+const outlineActionButtonClass = `${actionButtonClass} dark:border-border/60`;
 
 function ErrorWithRetry({ message, retry }: { message: string; retry: () => void }) {
   return <div className="flex flex-wrap items-center gap-3">
-    <p role="alert" className="text-sm text-destructive">{message}</p>
-    <Button variant="outline" size="sm" onClick={retry}>Reintentar</Button>
+    <FieldError variant="banner" className="mt-0 min-w-0 flex-1 basis-52 wrap-anywhere">{message}</FieldError>
+    <Button variant="outline" size="sm" className="dark:border-border/60" onClick={retry}>Reintentar</Button>
   </div>;
 }
 
@@ -64,32 +75,44 @@ function UserHistory({ id }: { id: string }) {
     return () => controller.abort();
   }, [id, page, retry]);
 
-  return <section className="space-y-3 rounded-xl border bg-background p-5" aria-labelledby="user-history-title">
-    <h2 id="user-history-title" className="text-lg font-semibold">Historial administrativo</h2>
-    {!current ? <CardListSkeleton label="Cargando historial administrativo..." variant="alerts" count={1} />
+  return <section className="admin-user-detail-panel space-y-4" aria-labelledby="user-history-title">
+    <header className="flex items-center gap-3">
+      <span className={sectionIconClass}><History size={18} aria-hidden="true" /></span>
+      <h2 id="user-history-title" className={sectionTitleClass}>Historial administrativo</h2>
+    </header>
+    {!current ? <SkeletonStatus label="Cargando historial administrativo..." className="space-y-2 border-t pt-4">
+      <Skeleton className="h-4 w-56 max-w-full" />
+      <Skeleton className="h-3 w-40 max-w-full" />
+    </SkeletonStatus>
       : current.error ? <ErrorWithRetry message={current.error} retry={() => setRetry((value) => value + 1)} />
       : current.data && (current.data.history.length ? <>
-        <ol className="divide-y border-y">
-          {current.data.history.map((entry) => <li key={entry.id} className="space-y-1 py-3">
-            <p className="font-medium">{historyLabels[entry.action]}</p>
-            <p className="text-sm text-muted-foreground">
-              {entry.admin.firstName} {entry.admin.lastName} · <time dateTime={entry.createdAt}>{dateAndTime.format(new Date(entry.createdAt))}</time>
-            </p>
-            {entry.action === "correction_requested" && entry.details && <>
-              <p className="text-sm">{entry.details.fields.map((field) => profileCorrectionLabels[field]).join(", ")}</p>
-              <p className="text-sm whitespace-pre-wrap wrap-anywhere">{entry.details.reason}</p>
-            </>}
-            {entry.action === "publishing_revoked" && entry.details && <dl className="space-y-1 text-sm">
-              <div><dt className="font-medium">Motivo</dt><dd>{publisherRevocationHistoryLabels[entry.details.reason]}</dd></div>
-              {entry.details.otherReason && <div><dt className="font-medium">Detalle del motivo</dt>
+        <ol className="divide-y border-y border-border">
+          {current.data.history.map((entry) => <li key={entry.id} className="space-y-3 py-4">
+            <div className="space-y-1">
+              <p className="text-sm font-semibold">{historyLabels[entry.action]}</p>
+              <p className="text-xs text-foreground/70 wrap-anywhere">
+                {entry.admin.firstName} {entry.admin.lastName} · <time dateTime={entry.createdAt}>{dateAndTime.format(new Date(entry.createdAt))}</time>
+              </p>
+            </div>
+            {entry.action === "correction_requested" && entry.details && <div className="space-y-2 rounded-lg bg-foreground/5 px-3 py-2.5 text-sm">
+              <ul aria-label="Datos que requieren corrección" className="flex flex-wrap gap-1.5">
+                {entry.details.fields.map((field) => <li key={field}>
+                  <Badge variant="outline" className="bg-background">{profileCorrectionLabels[field]}</Badge>
+                </li>)}
+              </ul>
+              <p className="whitespace-pre-wrap wrap-anywhere">{entry.details.reason}</p>
+            </div>}
+            {entry.action === "publishing_revoked" && entry.details && <dl className="space-y-2 rounded-lg bg-foreground/5 px-3 py-2.5 text-sm">
+              <div><dt className="text-xs font-medium text-foreground/70">Motivo</dt><dd>{publisherRevocationHistoryLabels[entry.details.reason]}</dd></div>
+              {entry.details.otherReason && <div><dt className="text-xs font-medium text-foreground/70">Detalle del motivo</dt>
                 <dd className="whitespace-pre-wrap wrap-anywhere">{entry.details.otherReason}</dd></div>}
-              {entry.details.observations && <div><dt className="font-medium">Observaciones internas</dt>
+              {entry.details.observations && <div><dt className="text-xs font-medium text-foreground/70">Observaciones internas</dt>
                 <dd className="whitespace-pre-wrap wrap-anywhere">{entry.details.observations}</dd></div>}
             </dl>}
           </li>)}
         </ol>
         <PublicationPagination label="Paginación del historial administrativo" page={page} totalPages={current.data.pagination.totalPages} onPageChange={setPage} />
-      </> : <p className="text-sm text-muted-foreground">Todavía no hay acciones administrativas registradas.</p>)}
+      </> : <p className={emptyStateClass}>Todavía no hay acciones administrativas registradas.</p>)}
   </section>;
 }
 
@@ -98,46 +121,67 @@ function PublisherPublications({ detail }: { detail: AdminUserDetailResponse }) 
   const { publisherStats, publications, user } = detail;
   if (!publisherStats) return null;
   const metrics = [
-    ["Publicaciones activas", publisherStats.activeProperties],
-    ["Publicaciones pausadas", publisherStats.pausedProperties],
-    ["Vistas", publisherStats.totalViews],
-    ["Consultas", publisherStats.totalConsultations],
-    ["Favoritos", publisherStats.totalFavorites],
+    ["Publicaciones activas", publisherStats.activeProperties, House],
+    ["Publicaciones pausadas", publisherStats.pausedProperties, Pause],
+    ["Vistas", publisherStats.totalViews, Eye],
+    ["Consultas", publisherStats.totalConsultations, MessageCircle],
+    ["Favoritos", publisherStats.totalFavorites, Heart],
   ] as const;
   const start = (page - 1) * publicationsPerPage;
   const publicationsPath = `/admin?${new URLSearchParams({ tab: "publications", publisherId: user.id })}`;
 
-  return <section className="space-y-4 rounded-xl border bg-background p-5" aria-labelledby="publisher-publications-title">
-    <div className="flex flex-wrap items-start justify-between gap-3">
-      <div>
-        <h2 id="publisher-publications-title" className="text-lg font-semibold">Publicaciones y estadísticas</h2>
-        <p className="text-sm text-muted-foreground">Actividad histórica de las publicaciones activas y pausadas.</p>
+  return <section className="admin-user-detail-panel space-y-4" aria-labelledby="publisher-publications-title">
+    <header className="flex flex-wrap items-start justify-between gap-3">
+      <div className="flex min-w-0 items-start gap-3">
+        <span className={sectionIconClass}><House size={18} aria-hidden="true" /></span>
+        <div className="min-w-0 space-y-1">
+          <h2 id="publisher-publications-title" className={sectionTitleClass}>Publicaciones y estadísticas</h2>
+          <p className="text-sm text-foreground/70">Actividad histórica de las publicaciones activas y pausadas.</p>
+        </div>
       </div>
-      <Button asChild variant="outline" size="sm"><Link to={publicationsPath}>Ver todas las publicaciones</Link></Button>
-    </div>
+      <Button asChild variant="outline" size="sm" className={outlineActionButtonClass}>
+        <Link to={publicationsPath}>Ver todas las publicaciones <ArrowRight aria-hidden="true" /></Link>
+      </Button>
+    </header>
     <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
-      {metrics.map(([label, value]) => <div key={label} className="rounded-lg border p-3">
-        <dt className="text-sm text-muted-foreground">{label}</dt>
-        <dd className="text-lg font-semibold tabular-nums">{formatNumber.format(value)}</dd>
+      {metrics.map(([label, value, Icon]) => <div key={label} className="flex min-w-0 flex-col justify-between gap-2 rounded-lg border border-border bg-foreground/5 p-3">
+        <dt className="flex items-start gap-1.5 text-xs leading-snug font-medium text-foreground/70 sm:text-[13px]">
+          <Icon className="mt-px size-3.5 shrink-0" aria-hidden="true" />{label}
+        </dt>
+        <dd className="font-grotesk text-2xl leading-tight font-semibold wrap-anywhere tabular-nums">{formatNumber.format(value)}</dd>
       </div>)}
     </dl>
     {publications.length ? <>
-      <ul className="divide-y border-y">
-        {publications.slice(start, start + publicationsPerPage).map((publication) => <li key={publication.id} className="flex flex-wrap justify-between gap-2 py-3">
-          <div className="min-w-0">
-            <Link className="font-medium wrap-anywhere underline-offset-4 hover:underline focus-visible:underline"
-              to={`/admin/properties/${publication.id}`}>{publication.title}</Link>
-            <p className="text-sm text-muted-foreground">{[publication.city, publication.province].filter(Boolean).join(", ")}</p>
-            <p className="text-sm text-muted-foreground">
-              {formatNumber.format(publication.views)} vistas · {formatNumber.format(publication.consultations)} consultas · {formatNumber.format(publication.favorites)} favoritos
-            </p>
-          </div>
-          <span className={`publisher-status self-start is-${publication.publicationStatus}`}>{PUBLICATION_STATUSES[publication.publicationStatus]}</span>
-        </li>)}
+      <ul className="grid gap-2">
+        {publications.slice(start, start + publicationsPerPage).map(({ id, title, city, province, publicationStatus }) => {
+          const location = formatPublicLocation({ city: city ?? undefined, province: province ?? undefined });
+          return (
+            <li key={id}>
+              <Link
+                to={`/admin/properties/${id}`}
+                state={{ adminUserId: user.id }}
+                aria-label={title}
+                className="group block rounded-[var(--tab-card-radius)] outline-none focus-visible:ring-[3px] focus-visible:ring-ring/60"
+              >
+                <ActivityCard
+                  compact
+                  className="p-3 transition-colors group-hover:border-foreground/30 group-hover:bg-foreground/5 [&_h3]:line-clamp-2 [&_h3]:leading-snug"
+                  icon={<ImageIcon size={18} />}
+                  title={title}
+                  summary={<div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <span className={`publisher-status is-${publicationStatus}`}>{PUBLICATION_STATUSES[publicationStatus]}</span>
+                    {location && <span className="min-w-0 text-xs text-foreground/70 wrap-anywhere">{location}</span>}
+                  </div>}
+                  status={<ChevronRight className="size-4 shrink-0 self-center text-foreground/60" aria-hidden="true" />}
+                />
+              </Link>
+            </li>
+          );
+        })}
       </ul>
       <PublicationPagination label="Paginación de publicaciones del usuario" page={page}
         totalPages={Math.ceil(publications.length / publicationsPerPage)} onPageChange={setPage} />
-    </> : <p className="text-sm text-muted-foreground">Este publicador no tiene publicaciones activas o pausadas.</p>}
+    </> : <p className={emptyStateClass}>Este publicador no tiene publicaciones activas o pausadas.</p>}
   </section>;
 }
 
@@ -167,10 +211,13 @@ function UserDetailContent({ id }: { id: string }) {
   }, [id, retry]);
 
   if (!result) return <CardListSkeleton label="Cargando detalle del usuario..." variant="alerts" count={2} />;
-  if (!result.detail) return <ErrorWithRetry message={result.error ?? "No se pudo cargar el usuario."} retry={() => { setResult(undefined); setRetry((value) => value + 1); }} />;
+  if (!result.detail) return <div className="admin-user-detail-panel">
+    <ErrorWithRetry message={result.error ?? "No se pudo cargar el usuario."} retry={() => { setResult(undefined); setRetry((value) => value + 1); }} />
+  </div>;
 
   const { user } = result.detail;
   const name = `${user.firstName} ${user.lastName}`;
+  const initials = `${user.firstName.trim().charAt(0)}${user.lastName.trim().charAt(0)}`.toLocaleUpperCase("es-AR");
   const correction = action === "correction";
   const revocation = action === "revoke";
   const dialog = action && userActions[action];
@@ -229,38 +276,51 @@ function UserDetailContent({ id }: { id: string }) {
   }
 
   return <>
-    <section className="admin-user-detail space-y-4 rounded-xl border bg-background p-5" aria-labelledby="user-detail-title">
-      <div className="flex flex-wrap justify-between gap-3">
-        <div>
-          <h1 id="user-detail-title" ref={titleRef} tabIndex={-1} className="text-2xl font-semibold wrap-anywhere">{name}</h1>
-          <p className="text-sm text-muted-foreground">Detalle de la cuenta</p>
+    <section className="admin-user-detail admin-user-detail-panel space-y-4" aria-labelledby="user-detail-title">
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex min-w-0 flex-[1_1_12rem] items-center gap-3">
+          <span aria-hidden="true" className={`${sectionIconClass} text-sm font-semibold`}>{initials}</span>
+          <div className="min-w-0 space-y-1">
+            <h1 id="user-detail-title" ref={titleRef} tabIndex={-1} className="font-grotesk text-2xl leading-tight font-semibold wrap-anywhere tracking-tight">{name}</h1>
+            <p className="text-sm text-foreground/70">Detalle de la cuenta</p>
+          </div>
         </div>
         <AdminUserBadges user={user} />
-      </div>
+      </header>
       <AdminUserDetails user={user} taxId={user.publisherProfile?.taxId} />
-      <div className="flex flex-wrap gap-2 border-t pt-4">
-        <Button variant="outline" onClick={(event) => openAction("correction", event.currentTarget)}>Solicitar corrección de datos</Button>
-        {user.accountStatus === "active" && <Button variant="outline" onClick={(event) => openAction("recovery", event.currentTarget)}>
-          Enviar enlace de recuperación
+      <div className="flex flex-wrap gap-2 border-t border-border pt-4">
+        <Button variant="outline" size="sm" className={outlineActionButtonClass} onClick={(event) => openAction("correction", event.currentTarget)}>
+          <ClipboardPen aria-hidden="true" /> Solicitar corrección de datos
+        </Button>
+        {user.accountStatus === "active" && <Button variant="outline" size="sm" className={outlineActionButtonClass} onClick={(event) => openAction("recovery", event.currentTarget)}>
+          <Mail aria-hidden="true" /> Enviar enlace de recuperación
         </Button>}
-        {user.role === "publisher" && <Button variant="outline" onClick={(event) => openAction("revoke", event.currentTarget)}>
-          Quitar permiso de publicador
+        {user.role === "publisher" && <Button variant="ghost-destructive" size="sm"
+          className={actionButtonClass}
+          onClick={(event) => openAction("revoke", event.currentTarget)}>
+          <ShieldMinus aria-hidden="true" /> Quitar permiso de publicador
         </Button>}
       </div>
-      {notice && <p role="status" className="admin-success-notice">{notice.message}</p>}
-      {notice?.emailWarning && <p role="alert" className="text-sm">{notice.emailWarning}</p>}
+      {notice && <div className="space-y-2">
+        <p role="status" className="flex items-start gap-2 rounded-md border border-border bg-accent/25 px-3 py-2 text-sm wrap-anywhere">
+          <CircleCheck className="mt-0.5 size-4 shrink-0" aria-hidden="true" /><span>{notice.message}</span>
+        </p>
+        {notice.emailWarning && <p role="alert" className="flex items-start gap-2 rounded-md border border-border bg-foreground/5 px-3 py-2 text-sm wrap-anywhere">
+          <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" /><span>{notice.emailWarning}</span>
+        </p>}
+      </div>}
     </section>
     <PublisherPublications detail={result.detail} />
     <UserHistory key={historyRevision} id={id} />
     <Dialog open={Boolean(action)} onOpenChange={(open) => { if (!open && !saving) setAction(undefined); }}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto" showCloseButton={false} onCloseAutoFocus={(event) => {
+      <DialogContent className="max-h-[90dvh] overflow-y-auto rounded-xl p-4 sm:p-6" showCloseButton={false} onCloseAutoFocus={(event) => {
         event.preventDefault();
         const target = actionTrigger.current?.isConnected ? actionTrigger.current : titleRef.current;
         target?.focus({ preventScroll: true });
       }}>
-        <DialogHeader>
-          <DialogTitle>{dialog?.title}</DialogTitle>
-          <DialogDescription className="wrap-anywhere">{revocation
+        <DialogHeader className="text-left">
+          <DialogTitle className={sectionTitleClass}>{dialog?.title}</DialogTitle>
+          <DialogDescription className="text-foreground/70 wrap-anywhere">{revocation
             ? `${name} pasará a ser usuario interesado. Sus publicaciones activas quedarán pausadas.`
             : correction
               ? `La solicitud se enviará a ${user.publisherProfile?.agencyName || name} en sus notificaciones.`
@@ -268,18 +328,20 @@ function UserDetailContent({ id }: { id: string }) {
         </DialogHeader>
         <form className="space-y-4" onSubmit={(event) => void submit(event)}>
           {correction && <>
-            <fieldset disabled={saving} className="space-y-2">
+            <fieldset disabled={saving} className="min-w-0">
               <legend className="mb-2 text-sm font-medium">Datos que requieren corrección</legend>
-              {availableFields.map((field) => <label key={field} className="flex w-fit cursor-pointer items-center gap-2 text-sm">
-                <input type="checkbox" className="size-4 accent-primary" checked={fields.includes(field)}
-                  onChange={(event) => setFields((current) => event.target.checked ? [...current, field] : current.filter((value) => value !== field))} />
-                {profileCorrectionLabels[field]}
-              </label>)}
+              <div className="grid gap-2 sm:grid-cols-2">
+                {availableFields.map((field) => <label key={field} className="flex min-w-0 cursor-pointer items-center gap-2 rounded-md border border-border px-3 py-2 text-sm has-checked:bg-accent/25 has-disabled:cursor-not-allowed has-disabled:opacity-50">
+                  <input type="checkbox" className="size-4 shrink-0 accent-primary" checked={fields.includes(field)}
+                    onChange={(event) => setFields((current) => event.target.checked ? [...current, field] : current.filter((value) => value !== field))} />
+                  {profileCorrectionLabels[field]}
+                </label>)}
+              </div>
             </fieldset>
             <label className="grid gap-1.5 text-sm font-medium">
               Motivo de la solicitud
-              <textarea required maxLength={1000} rows={4} value={reason} disabled={saving}
-                className="rounded-md border bg-transparent p-3 font-normal focus-visible:outline-primary"
+              <Textarea required maxLength={1000} rows={4} value={reason} disabled={saving}
+                className="field-sizing-fixed border-border font-normal"
                 onChange={(event) => setReason(event.target.value)} />
             </label>
           </>}
@@ -290,7 +352,7 @@ function UserDetailContent({ id }: { id: string }) {
                 setRevocationReason(value as PublisherRevocationReason);
                 setReason("");
               }}>
-                <SelectTrigger id="publisher-revocation-reason" className="w-full min-w-0">
+                <SelectTrigger id="publisher-revocation-reason" className="w-full min-w-0 border-border">
                   <SelectValue placeholder="Seleccioná un motivo" />
                 </SelectTrigger>
                 <SelectContent className="max-w-[var(--radix-select-trigger-width)]">
@@ -301,21 +363,23 @@ function UserDetailContent({ id }: { id: string }) {
             </div>
             {revocationReason === "other" && <label className="grid gap-1.5 text-sm font-medium">
               Especificá el motivo
-              <textarea required maxLength={1000} rows={3} value={reason} disabled={saving}
-                className="rounded-md border bg-transparent p-3 font-normal focus-visible:outline-primary"
+              <Textarea required maxLength={1000} rows={3} value={reason} disabled={saving}
+                className="field-sizing-fixed border-border font-normal"
                 onChange={(event) => setReason(event.target.value)} />
             </label>}
             <label className="grid gap-1.5 text-sm font-medium">
               Observaciones internas (opcional)
-              <textarea maxLength={1000} rows={3} value={observations} disabled={saving}
-                className="rounded-md border bg-transparent p-3 font-normal focus-visible:outline-primary"
+              <Textarea maxLength={1000} rows={3} value={observations} disabled={saving}
+                className="field-sizing-fixed border-border font-normal"
                 onChange={(event) => setObservations(event.target.value)} />
             </label>
           </>}
-          <FieldError>{actionError}</FieldError>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setAction(undefined)} disabled={saving}>Cancelar</Button>
-            <Button type="submit" disabled={saving}>{saving ? (revocation ? "Retirando permiso..." : "Enviando...") : dialog?.submit}</Button>
+          <FieldError variant="banner">{actionError}</FieldError>
+          <DialogFooter className="border-t border-border pt-4">
+            <Button type="button" variant="outline" className="dark:border-border/60" onClick={() => setAction(undefined)} disabled={saving}>Cancelar</Button>
+            <Button type="submit" variant={revocation ? "destructive" : "default"}
+              className={revocation ? "destructive-action dark:bg-destructive" : undefined}
+              disabled={saving}>{saving ? (revocation ? "Retirando permiso..." : "Enviando...") : dialog?.submit}</Button>
           </DialogFooter>
         </form>
       </DialogContent>
@@ -325,10 +389,10 @@ function UserDetailContent({ id }: { id: string }) {
 
 export default function AdminUserDetail() {
   const { id } = useParams();
-  return <div className="publisher-dashboard-page admin-dashboard-page">
+  return <div className="publisher-dashboard-page admin-dashboard-page admin-user-detail-page">
     <HeaderUser />
     <BotonVolver fallbackTo={usersPath} />
-    <main className="page-content admin-dashboard space-y-4">
+    <main className="page-content space-y-4">
       {id && <UserDetailContent key={id} id={id} />}
     </main>
   </div>;

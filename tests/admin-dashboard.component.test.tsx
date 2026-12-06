@@ -339,6 +339,36 @@ describe("diseño del panel administrador", () => {
     expect(await screen.findByText("Enlace de recuperación enviado.")).toBeTruthy();
   });
 
+  it("abre una publicación al tocar el estado de su tarjeta y vuelve al detalle del usuario", async () => {
+    userDetailMock.mockResolvedValue({
+      user: {
+        ...adminUser, role: "publisher",
+        publisherProfile: { publisherType: "individual", taxId: "20123456789" },
+      },
+      publisherStats: { activeProperties: 1, pausedProperties: 0, totalViews: 8, totalConsultations: 2, totalFavorites: 1 },
+      publications: [{
+        id: property.id, title: property.title, publicationStatus: "active",
+        city: "Córdoba", province: "Córdoba", views: 8, consultations: 2, favorites: 1,
+      }],
+    });
+    userHistoryMock.mockResolvedValue({ history: [], pagination: { totalPages: 1 } });
+    propertyMock.mockResolvedValue({ property, activity });
+    const user = userEvent.setup();
+    render(<MemoryRouter initialEntries={["/admin/users/u1"]}><Routes>
+      <Route path="/admin/users/:id" element={<AdminUserDetail />} />
+      <Route path="/admin/properties/:id" element={<AdminPropertyDetail />} />
+    </Routes></MemoryRouter>);
+
+    const card = await screen.findByRole("link", { name: property.title });
+    await user.click(within(card).getByText("Activa"));
+    expect(await screen.findByRole("heading", { name: property.title, level: 1 })).toBeTruthy();
+    expect(propertyMock).toHaveBeenCalledWith(property.id, expect.any(AbortSignal));
+
+    await user.click(screen.getByRole("button", { name: "Volver" }));
+    expect(await screen.findByRole("heading", { name: "Ana Pérez", level: 1 })).toBeTruthy();
+    expect(screen.getByRole("link", { name: property.title })).toBeTruthy();
+  });
+
   it("abre en Estadísticas, consulta el período elegido y permite ir a las solicitudes", async () => {
     const statistics = {
       pendingRequests: [{ daysAgo: 28, pending: 3, delayed: 1 }, { daysAgo: 0, pending: 9, delayed: 2 }],

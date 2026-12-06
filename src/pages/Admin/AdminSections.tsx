@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { Building2, CalendarDays, Eye, Mail, Phone, Shield, ShieldCheck, UserCheck, UserRound, UserX, UsersRound } from "lucide-react";
+import { Building2, CalendarDays, Eye, IdCard, Mail, Phone, Shield, ShieldCheck, UserCheck, UserRound, UserX, UsersRound } from "lucide-react";
 import ActivityCard from "../../components/ActivityCard";
 import { CardListSkeleton } from "../../components/LoadingSkeletons";
 import { PublicationPagination, PublicationSearchForm, PublicationSearchSelect } from "../../components/PublicationSearchControls";
@@ -52,7 +52,7 @@ export function AdminUserDetails({ user, taxId }: { user: AdminListedUser; taxId
       <dt>{profile.publisherType === "agency" ? <Building2 size={14} aria-hidden="true" /> : <UserRound size={14} aria-hidden="true" />}{profile.publisherType === "agency" ? "Inmobiliaria" : "Tipo de publicador"}</dt>
       <dd>{profile.publisherType === "agency" ? profile.agencyName || "Sin nombre registrado" : "Propietario particular"}</dd>
     </div>}
-    {taxId && <div><dt>CUIT/CUIL</dt><dd>{taxId}</dd></div>}
+    {taxId && <div><dt><IdCard size={14} aria-hidden="true" />CUIT/CUIL</dt><dd>{taxId}</dd></div>}
   </dl>;
 }
 
@@ -192,8 +192,7 @@ export function AdminUsersSection() {
           title={name}
           status={<AdminUserBadges user={user} />}
           actions={<div className="ml-auto flex flex-wrap justify-end gap-2">
-            {user.role !== "admin" && <Button type="button" variant="ghost" size="sm" disabled={saving}
-              className={active ? "admin-destructive-action text-destructive hover:bg-destructive/10 hover:text-destructive dark:hover:bg-destructive/10" : undefined}
+            {user.role !== "admin" && <Button type="button" variant={active ? "ghost-destructive" : "ghost"} size="sm" disabled={saving}
               onClick={(event) => {
                 if (!active) {
                   void changeStatus(user.id, "active");
@@ -233,7 +232,7 @@ export function AdminUsersSection() {
         <AlertDialogFooter>
           <AlertDialogCancel disabled={saving}>Cancelar</AlertDialogCancel>
           <AlertDialogAction
-            className="admin-destructive-action bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            variant="destructive"
             disabled={saving}
             onClick={(event) => {
               event.preventDefault();

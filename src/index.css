@@ -164,6 +164,14 @@
   --sidebar-ring: #cafb42;
 }
 
+.destructive-action {
+  --destructive: #9b3f3f;
+}
+
+.dark .destructive-action {
+  --destructive: #f7dddd;
+}
+
 @theme inline {
   --font-sans: var(--font-sans);
   --font-grotesk: var(--font-grotesk);

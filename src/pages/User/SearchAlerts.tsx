@@ -296,7 +296,7 @@ export default function SearchAlerts() {
         {deleteError && <p role="alert" className="text-sm text-destructive">{deleteError}</p>}
         <AlertDialogFooter>
           <AlertDialogCancel disabled={deletingInProgress}>Cancelar</AlertDialogCancel>
-          <AlertDialogAction className="bg-destructive text-destructive-foreground hover:bg-destructive/90" disabled={deletingInProgress} onClick={(event) => { event.preventDefault(); void removeAlert(); }}>
+          <AlertDialogAction variant="destructive" disabled={deletingInProgress} onClick={(event) => { event.preventDefault(); void removeAlert(); }}>
             {deletingInProgress ? "Eliminando..." : "Eliminar alerta"}
           </AlertDialogAction>
         </AlertDialogFooter>

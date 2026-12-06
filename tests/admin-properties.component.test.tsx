@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -14,25 +14,39 @@ vi.mock("../src/services/locationService", () => ({
   getProvinces: vi.fn(async () => ({ provinces: [{ id: "8f891fa6-c31a-4082-b32f-e2d306d19a9d", name: "Córdoba" }] })),
 }));
 
-const property = { id: "p1", title: "Departamento céntrico", publisherId: "publisher-1", images: ["cover.jpg"], price: 100000, currency: "USD", city: { name: "Córdoba" }, province: { name: "Córdoba" }, operationType: "sale", publicationStatus: "active" };
+const property = { id: "p1", title: "Departamento céntrico", publisherId: "publisher-1", images: ["cover.jpg"], price: 100000, currency: "USD", city: { name: "Villa Allende" }, province: { name: "Córdoba" }, operationType: "sale", publicationStatus: "active", publisher: { agencyName: "Inmobiliaria Centro" }, activity: { views: 26, consultations: 4 } };
 const owner = { id: "15b5bc88-1a5c-4f61-86eb-f8c56fb70e30", firstName: "Ana", lastName: "Pública", email: "ana@example.com" };
 
 describe("AdminPropertiesSection", () => {
   afterEach(() => vi.resetAllMocks());
 
-  it("muestra publicaciones con categoría y menú de acciones", async () => {
-    propertiesMock.mockResolvedValue({ properties: [property], pagination: {} });
+  it("muestra la actividad, el publicador y la ubicación junto al acceso al detalle y las acciones", async () => {
+    const deleted = { ...property, id: "p2", title: "Casa eliminada", publicationStatus: "deleted", images: [], city: null, province: null, publisher: null, activity: { views: 0, consultations: 0 } };
+    propertiesMock.mockResolvedValue({ properties: [property, deleted], pagination: {} });
     usersMock.mockResolvedValue({ users: [{ id: "publisher-1", firstName: "Ana", lastName: "Publica" }], pagination: {} });
     const { container } = render(<MemoryRouter><AdminPropertiesSection /></MemoryRouter>);
 
     expect(await screen.findByRole("heading", { name: "Departamento céntrico" })).toBeTruthy();
-    expect(screen.getAllByRole("article")).toHaveLength(1);
-    expect(screen.getByRole("link", { name: "Ver detalle de Departamento céntrico" }).getAttribute("href")).toBe("/admin/properties/p1");
+    expect(screen.getAllByRole("article")).toHaveLength(2);
+    const [activeCard, deletedCard] = screen.getAllByRole("article").map((card) => within(card));
+    const detailLink = activeCard.getByRole("link", { name: "Departamento céntrico" });
+    const actions = activeCard.getByRole("button", { name: "Acciones para Departamento céntrico" });
+    expect(detailLink.getAttribute("href")).toBe("/admin/properties/p1");
+    expect(activeCard.getByText("Vistas").textContent).toContain("Vistas 26");
+    expect(activeCard.getByText("Consultas").textContent).toContain("Consultas 4");
+    expect(activeCard.getByText("Inmobiliaria Centro")).toBeTruthy();
+    expect(activeCard.getByText("Villa Allende, Córdoba")).toBeTruthy();
+    expect(deletedCard.getByRole("link", { name: "Casa eliminada" }).getAttribute("href")).toBe("/admin/properties/p2");
+    expect(deletedCard.getByText("Vistas").textContent).toContain("Vistas 0");
+    expect(deletedCard.getByText("Consultas").textContent).toContain("Consultas 0");
+    expect(deletedCard.getByText("No informado")).toBeTruthy();
+    expect(deletedCard.getByText("No informada")).toBeTruthy();
+    expect(deletedCard.queryByRole("button", { name: "Acciones para Casa eliminada" })).toBeNull();
     expect(container.querySelector("table")).toBeNull();
     expect(container.querySelector(".publisher-operation-badge")?.textContent).toBe("Venta");
     expect(screen.queryByRole("link", { name: "Ver Más" })).toBeNull();
-    await userEvent.setup().click(screen.getByRole("button", { name: "Acciones para Departamento céntrico" }));
-    expect(screen.getByRole("menuitem", { name: "Ver detalle" }).getAttribute("href")).toBe("/admin/properties/p1");
+    await userEvent.setup().click(actions);
+    expect(screen.getAllByRole("menuitem").map((item) => item.textContent?.trim())).toEqual(["Pausar", "Eliminar"]);
   });
 
   it("muestra el error del servicio y permite reintentar", async () => {

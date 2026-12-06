@@ -58,6 +58,7 @@ export type AdminUserHistoryEntry = {
   | { action: "publishing_revoked"; details: (Omit<PublisherRevocationRequest, "reason"> & { reason: PublisherRevocationReason | "user_request" }) | null }
 );
 export interface AdminProperty extends PublisherPropertyDto { publisherId: string; operationType: OperationType; currency: Currency; publicationStatus: "active" | "paused" | "deleted"; }
+export interface AdminListedProperty extends AdminProperty { activity?: PublicationActivity; }
 export type AdminUpdatedProperty = Omit<AdminProperty, "publisherId" | "publisher">;
 export interface AdminPropertyDetailResponse {
   property: AdminProperty;

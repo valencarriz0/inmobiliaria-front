@@ -1,9 +1,6 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
-  Eye,
-  MessageCircle,
-  MoreVertical,
   Plus,
   Pause,
   Pencil,
@@ -13,28 +10,21 @@ import {
 import HeaderUser from "../../components/HeaderUser";
 import ConsultationList from "../../components/ConsultationList";
 import { CardListSkeleton } from "../../components/LoadingSkeletons";
+import PublicationCard from "../../components/PublicationCard";
 import SearchBarPublisher from "../../components/SearchBarPublisher";
 import { PublicationPagination, PublicationResultsBar } from "../../components/PublicationSearchControls";
-import { Skeleton } from "../../components/ui/skeleton";
 import { usePublisherProperties } from "../../hooks/use-publisher-properties";
 import { useLiveSearchText } from "../../hooks/use-live-search-text";
 import { getPublisherMetrics, type PublisherMetrics } from "../../services/publisherMetricsService";
 import { publisherPropertyService } from "../../services/publisherPropertyService";
 import { consultationService } from "../../services/consultationService";
 import { notificationService, type AppNotification } from "../../services/notificationService";
-import { formatPrice } from "../../lib/formatters";
 import { filterPublisherProperties, type PublisherFilters } from "../../lib/publisher-properties";
 import { PUBLICATIONS_PAGE_SIZE, readPublicationCategory, readPublicationPage, updatePublicationSearchParams } from "../../lib/publication-search";
-import { OPERATION_TYPES, PUBLICATION_STATUSES } from "../../constants/property";
 import type { Consultation } from "../../types/consultation";
 import type { PublisherProperty } from "../../types/publisher-property";
 import GeneralStatisticsTab from "./GeneralStatisticsTab";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "../../components/ui/dropdown-menu";
+import { DropdownMenuItem } from "../../components/ui/dropdown-menu";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -49,7 +39,6 @@ import { FieldError } from "../../components/ui/field-error";
 import { Button } from "../../components/ui/button";
 import "./HomePublisher.css";
 
-const numberFormat = new Intl.NumberFormat("es-AR");
 const publisherSortOptions = [
   ["recent", "Más recientes"], ["oldest", "Más antiguas"], ["price-desc", "Mayor precio"],
   ["price-asc", "Menor precio"], ["views", "Más vistas"], ["consultations", "Más consultas"],
@@ -284,55 +273,35 @@ export default function PublisherDashboard() {
                 {!loading && !error && <PublicationResultsBar summary={resultCount} sort={propertySort} options={publisherSortOptions}
                   onSort={(sort) => setSearchParams(updatePublicationSearchParams(currentFilters, { sort: sort === "recent" ? "" : sort, page: "" }))} />}
                 <div className="publisher-listing-list publisher-listing-grid">
-                  {loading ? <CardListSkeleton label="Cargando publicaciones..." variant="listings" /> : error ? null : pageProperties.length ? pageProperties.map((property) => {
-                    const status = PUBLICATION_STATUSES[property.publicationStatus] ?? "Pendiente";
-                            const metric = metricsByProperty.get(property.id);
-                    const isMostViewed = topProperty?.propertyId === property.id;
-                    return (
-                      <article className="publisher-listing-card" key={property.id}>
-                        <img src={property.images[0]} alt={property.title} />
-                        <div className="publisher-listing-copy">
-                          <div className="publisher-listing-title-row">
-                            <Link className="publisher-listing-title-link" to={`/detailPublisher/${property.id}`} state={publicationsState}><strong>{property.title}</strong></Link>
-                          </div>
-                          <span>{formatPrice(property.price, property.currency)}</span>
-                          <div className="publisher-listing-metrics">
-                            <span><Eye size={15} /> Vistas {metricsLoading ? <Skeleton className="inline-block h-4 w-7" /> : <strong>{numberFormat.format(metric?.views ?? 0)}</strong>}</span>
-                            <span><MessageCircle size={15} /> Consultas {metricsLoading ? <Skeleton className="inline-block h-4 w-7" /> : <strong>{numberFormat.format(metric?.consultations ?? 0)}</strong>}</span>
-                          </div>
-                        </div>
-                        <div className="publisher-listing-meta">
-                          {isMostViewed && <span className="publisher-most-viewed-badge"><Eye size={13} />Más Vista</span>}
-                          <span className={`publisher-operation-badge is-${property.operationType}`}>{OPERATION_TYPES[property.operationType]}</span>
-                          <span className={`publisher-status ${property.publicationStatus === "active" ? "is-active" : "is-paused"}`}>{status}</span>
-                          <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                              <button className="publisher-listing-menu-trigger" type="button" aria-label={`Acciones para ${property.title}`} disabled={savingAction}>
-                                <MoreVertical size={19} />
-                              </button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end">
-                              {property.publicationStatus === "active" ? (
-                                <DropdownMenuItem onSelect={() => { setActionProperty(property); setAction("pause"); setActionError(""); }}>
-                                  <Pause /> Pausar
-                                </DropdownMenuItem>
-                              ) : (
-                                <DropdownMenuItem onSelect={() => void reactivateProperty(property)}>
-                                  <Play /> Reactivar
-                                </DropdownMenuItem>
-                              )}
-                              <DropdownMenuItem asChild>
-                                <Link to={`/editProperty/${property.id}`} state={publicationsState}><Pencil /> Editar</Link>
-                              </DropdownMenuItem>
-                              <DropdownMenuItem variant="destructive" onSelect={() => { setActionProperty(property); setAction("delete"); setActionError(""); }}>
-                                <Trash2 /> Eliminar
-                              </DropdownMenuItem>
-                            </DropdownMenuContent>
-                          </DropdownMenu>
-                        </div>
-                      </article>
-                    );
-                  }) : hasFilters ? <div className="publisher-empty-state"><p>No hay publicaciones que coincidan con los filtros.</p><Button variant="outline" onClick={clearPublicationFilters}>Limpiar filtros</Button></div>
+                  {loading ? <CardListSkeleton label="Cargando publicaciones..." variant="listings" /> : error ? null : pageProperties.length ? pageProperties.map((property) => (
+                    <PublicationCard
+                      key={property.id}
+                      property={property}
+                      detailTo={`/detailPublisher/${property.id}`}
+                      detailState={publicationsState}
+                      activity={metricsByProperty.get(property.id) ?? { views: 0, consultations: 0 }}
+                      activityLoading={metricsLoading}
+                      mostViewed={topProperty?.propertyId === property.id}
+                      actionsDisabled={savingAction}
+                      actions={<>
+                        {property.publicationStatus === "active" ? (
+                          <DropdownMenuItem onSelect={() => { setActionProperty(property); setAction("pause"); setActionError(""); }}>
+                            <Pause /> Pausar
+                          </DropdownMenuItem>
+                        ) : (
+                          <DropdownMenuItem onSelect={() => void reactivateProperty(property)}>
+                            <Play /> Reactivar
+                          </DropdownMenuItem>
+                        )}
+                        <DropdownMenuItem asChild>
+                          <Link to={`/editProperty/${property.id}`} state={publicationsState}><Pencil /> Editar</Link>
+                        </DropdownMenuItem>
+                        <DropdownMenuItem variant="destructive" onSelect={() => { setActionProperty(property); setAction("delete"); setActionError(""); }}>
+                          <Trash2 /> Eliminar
+                        </DropdownMenuItem>
+                      </>}
+                    />
+                  )) : hasFilters ? <div className="publisher-empty-state"><p>No hay publicaciones que coincidan con los filtros.</p><Button variant="outline" onClick={clearPublicationFilters}>Limpiar filtros</Button></div>
                     : <p className="publisher-empty-state">Todavía no publicaste propiedades.</p>}
                 </div>
                 {!loading && !error && <PublicationPagination page={page} totalPages={totalPages} onPageChange={(page) => setSearchParams(updatePublicationSearchParams(currentFilters, { page: page === 1 ? "" : String(page) }))} />}

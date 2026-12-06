@@ -1,20 +1,19 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
-import { ExternalLink, Eye, ImageIcon, MapPin, MoreVertical, Pause, Play, Trash2, UserRound } from "lucide-react";
-import ActivityCard from "../../components/ActivityCard";
+import { useSearchParams } from "react-router-dom";
+import { MapPin, Pause, Play, Trash2, UserRound } from "lucide-react";
+import PublicationCard from "../../components/PublicationCard";
 import SearchBarAdmin from "../../components/SearchBarAdmin";
 import { PublicationPagination, PublicationResultsBar } from "../../components/PublicationSearchControls";
 import { CardListSkeleton } from "../../components/LoadingSkeletons";
 import { Button } from "../../components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../../components/ui/dropdown-menu";
+import { DropdownMenuItem } from "../../components/ui/dropdown-menu";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "../../components/ui/alert-dialog";
 import { FieldError } from "../../components/ui/field-error";
-import { OPERATION_TYPES, PUBLICATION_STATUSES } from "../../constants/property";
-import { formatPrice } from "../../lib/formatters";
+import { formatPublicLocation } from "../../lib/formatters";
 import { PUBLICATIONS_PAGE_SIZE, readAdminPropertySort, readAdminPublicationFilters, readPublicationPage, updatePublicationSearchParams } from "../../lib/publication-search";
 import { useLiveSearchText } from "../../hooks/use-live-search-text";
 import { adminService } from "../../services/adminService";
-import type { AdminProperty, AdminPublicationFilters, Pagination } from "../../types/admin";
+import type { AdminListedProperty, AdminPublicationFilters, Pagination } from "../../types/admin";
 
 const emptyFilters = readAdminPublicationFilters(new URLSearchParams());
 const sortOptions = [["recent", "Más recientes"], ["oldest", "Más antiguas"], ["updated", "Última modificación"]] as const;
@@ -22,15 +21,11 @@ type PropertiesRequest = Parameters<typeof adminService.properties>[0];
 type PropertiesResult = {
   request: PropertiesRequest;
   reloadKey: number;
-  properties: AdminProperty[];
+  properties: AdminListedProperty[];
   pagination?: Pagination;
   error?: string;
 };
-type AdminPublicationAction = { property: AdminProperty; kind: "pause" | "reactivate" | "delete" };
-
-function publicationLocation(property: AdminProperty) {
-  return [property.city?.name, property.province?.name].filter(Boolean).join(", ") || "Ubicación no informada";
-}
+type AdminPublicationAction = { property: AdminListedProperty; kind: "pause" | "reactivate" | "delete" };
 
 export function AdminPropertiesSection() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -131,7 +126,7 @@ export function AdminPropertiesSection() {
     }
   };
 
-  const selectAction = (property: AdminProperty, kind: AdminPublicationAction["kind"]) => {
+  const selectAction = (property: AdminListedProperty, kind: AdminPublicationAction["kind"]) => {
     setActionError("");
     setAction({ property, kind });
   };
@@ -147,49 +142,31 @@ export function AdminPropertiesSection() {
     {error ? <div className="publisher-empty-state publisher-consultation-error" role="alert">
       <span>{error}</span>
       <Button variant="outline" onClick={reload}>Reintentar</Button>
-    </div> : loading && properties.length === 0 ? <CardListSkeleton label="Cargando publicaciones..." count={3} /> : properties.length === 0 ? (
+    </div> : loading && properties.length === 0 ? <CardListSkeleton label="Cargando publicaciones..." variant="listings" /> : properties.length === 0 ? (
       <div className="publisher-empty-state"><p>No hay publicaciones que coincidan con la búsqueda.</p>{hasFilters && <Button variant="outline" onClick={clear}>Limpiar filtros</Button>}</div>
-    ) : <div className="grid content-start gap-4">
+    ) : <div className="publisher-listing-list publisher-listing-grid">
       {properties.map((property) => {
-        const detailPath = `/admin/properties/${property.id}`;
-        const publisherName = property.publisher?.agencyName || [property.publisher?.firstName, property.publisher?.lastName].filter(Boolean).join(" ");
-        return <ActivityCard
+        const publisherName = property.publisher?.agencyName?.trim()
+          || [property.publisher?.firstName?.trim(), property.publisher?.lastName?.trim()].filter(Boolean).join(" ");
+        const location = formatPublicLocation({ city: property.city?.name, province: property.province?.name });
+        return <PublicationCard
           key={property.id}
-          className="admin-publication-card relative"
-          heading="h3"
-          icon={property.images[0] ? <img className="size-full object-cover" src={property.images[0]} alt="" loading="lazy" /> : <ImageIcon size={20} />}
-          title={property.title}
-          summary={<p className="mt-1 text-sm font-medium">{formatPrice(Number(property.price), property.currency)}</p>}
-          status={<div className="flex flex-wrap gap-2 max-[420px]:basis-full">
-            <span className={`publisher-operation-badge is-${property.operationType}`}>{OPERATION_TYPES[property.operationType]}</span>
-            <span className={`publisher-status is-${property.publicationStatus}`}>{PUBLICATION_STATUSES[property.publicationStatus]}</span>
-          </div>}
-          actions={<>
-            <Button asChild>
-              <Link to={detailPath} state={publicationsState} aria-label={`Ver detalle de ${property.title}`} className="after:absolute after:inset-0 hover:filter-none">
-                <ExternalLink aria-hidden="true" /> Ver detalle
-              </Link>
-            </Button>
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button type="button" variant="ghost" size="icon" className="relative z-10 ml-auto" aria-label={`Acciones para ${property.title}`} disabled={savingAction || loading}>
-                  <MoreVertical aria-hidden="true" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem asChild><Link to={detailPath} state={publicationsState}><Eye aria-hidden="true" /> Ver detalle</Link></DropdownMenuItem>
-                {property.publicationStatus === "active" && <DropdownMenuItem onSelect={() => selectAction(property, "pause")}><Pause aria-hidden="true" /> Pausar</DropdownMenuItem>}
-                {property.publicationStatus === "paused" && <DropdownMenuItem onSelect={() => selectAction(property, "reactivate")}><Play aria-hidden="true" /> Reactivar</DropdownMenuItem>}
-                {property.publicationStatus !== "deleted" && <DropdownMenuItem variant="destructive" className="admin-destructive-action" onSelect={() => selectAction(property, "delete")}><Trash2 aria-hidden="true" /> Eliminar</DropdownMenuItem>}
-              </DropdownMenuContent>
-            </DropdownMenu>
+          property={property}
+          detailTo={`/admin/properties/${property.id}`}
+          detailState={publicationsState}
+          activity={property.activity}
+          actionsDisabled={savingAction || loading}
+          actions={property.publicationStatus !== "deleted" && <>
+            {property.publicationStatus === "active" && <DropdownMenuItem onSelect={() => selectAction(property, "pause")}><Pause aria-hidden="true" /> Pausar</DropdownMenuItem>}
+            {property.publicationStatus === "paused" && <DropdownMenuItem onSelect={() => selectAction(property, "reactivate")}><Play aria-hidden="true" /> Reactivar</DropdownMenuItem>}
+            <DropdownMenuItem variant="destructive" onSelect={() => selectAction(property, "delete")}><Trash2 aria-hidden="true" /> Eliminar</DropdownMenuItem>
           </>}
         >
-          <dl className="admin-card-details">
-            <div><dt><UserRound size={14} aria-hidden="true" />Publicador</dt><dd>{publisherName || "No informado"}</dd></div>
-            <div><dt><MapPin size={14} aria-hidden="true" />Ubicación</dt><dd>{publicationLocation(property)}</dd></div>
+          <dl className="admin-publication-details">
+            <div><dt><UserRound size={15} aria-hidden="true" /> Publicador</dt><dd>{publisherName || "No informado"}</dd></div>
+            <div><dt><MapPin size={15} aria-hidden="true" /> Ubicación</dt><dd>{location || "No informada"}</dd></div>
           </dl>
-        </ActivityCard>;
+        </PublicationCard>;
       })}
     </div>}
     {!loading && !error && <PublicationPagination page={page} totalPages={pagination?.totalPages ?? 0} onPageChange={(page) => setSearchParams(updatePublicationSearchParams(searchParams, { page: page === 1 ? "" : String(page) }))} />}
@@ -202,7 +179,7 @@ export function AdminPropertiesSection() {
         <FieldError>{actionError}</FieldError>
         <AlertDialogFooter>
           <AlertDialogCancel disabled={savingAction}>Cancelar</AlertDialogCancel>
-          <AlertDialogAction disabled={savingAction} className={action?.kind === "delete" ? "admin-destructive-action bg-destructive text-destructive-foreground hover:bg-destructive/90" : ""} onClick={(event) => { event.preventDefault(); void runAction(); }}>{savingAction ? "Procesando..." : "Confirmar"}</AlertDialogAction>
+          <AlertDialogAction disabled={savingAction} variant={action?.kind === "delete" ? "destructive" : "default"} onClick={(event) => { event.preventDefault(); void runAction(); }}>{savingAction ? "Procesando..." : "Confirmar"}</AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

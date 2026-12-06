@@ -1,6 +1,6 @@
 import { apiRequest } from "./api.ts";
 import { getAuthToken } from "./authStorage.ts";
-import type { AdminListedUser, AdminProperty, AdminPropertyDetailResponse, AdminPropertySort, AdminPropertyUpdate, AdminStatistics, AdminStatisticsPeriod, AdminUpdatedProperty, AdminUser, AdminUserDetailResponse, AdminUserFilters, AdminUserHistoryEntry, Pagination, ProfileCorrectionRequest, PropertyHistoryEntry, PublisherRevocationRequest } from "../types/admin.ts";
+import type { AdminListedProperty, AdminListedUser, AdminProperty, AdminPropertyDetailResponse, AdminPropertySort, AdminPropertyUpdate, AdminStatistics, AdminStatisticsPeriod, AdminUpdatedProperty, AdminUser, AdminUserDetailResponse, AdminUserFilters, AdminUserHistoryEntry, Pagination, ProfileCorrectionRequest, PropertyHistoryEntry, PublisherRevocationRequest } from "../types/admin.ts";
 import type { MessageResponse, PublisherPermissionChangeResponse } from "../types/user.ts";
 
 const options = () => ({ token: getAuthToken() });
@@ -19,7 +19,7 @@ export const adminService = {
   revokeUserPublishing: (id: string, body: PublisherRevocationRequest) => apiRequest<PublisherPermissionChangeResponse>(`/admin/users/${id}/publisher-revocations`, { ...options(), method: "POST", body }),
   disableUser: (id: string) => apiRequest<{ user: AdminUser }>(`/admin/users/${id}/disable`, { ...options(), method: "PATCH" }),
   reactivateUser: (id: string) => apiRequest<{ user: AdminUser }>(`/admin/users/${id}/reactivate`, { ...options(), method: "PATCH" }),
-  properties: (filters: { status?: string; q?: string; operationType?: string; propertyType?: string; provinceId?: string; cityId?: string; publisherId?: string; sort?: AdminPropertySort; page?: string; limit?: string } = {}, signal?: AbortSignal) => apiRequest<{ properties: AdminProperty[]; pagination: Pagination }>(`/admin/properties${query(filters)}`, { ...options(), signal }),
+  properties: (filters: { status?: string; q?: string; operationType?: string; propertyType?: string; provinceId?: string; cityId?: string; publisherId?: string; sort?: AdminPropertySort; page?: string; limit?: string } = {}, signal?: AbortSignal) => apiRequest<{ properties: AdminListedProperty[]; pagination: Pagination }>(`/admin/properties${query(filters)}`, { ...options(), signal }),
   property: (id: string, signal?: AbortSignal) => apiRequest<AdminPropertyDetailResponse>(`/admin/properties/${id}`, { ...options(), signal }),
   updateProperty: (id: string, body: AdminPropertyUpdate) => apiRequest<{ property: AdminUpdatedProperty }>(`/admin/properties/${id}`, { ...options(), method: "PATCH", body }),
   propertyHistory: (id: string) => apiRequest<{ history: PropertyHistoryEntry[] }>(`/admin/properties/${id}/history`, options()),

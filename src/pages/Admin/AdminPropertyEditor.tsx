@@ -1,8 +1,7 @@
 import { useRef, useState, type FormEvent } from "react";
-import { Pencil } from "lucide-react";
 import PropertyLocationCombobox from "../../components/PropertyLocationCombobox";
 import { Button } from "../../components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "../../components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../../components/ui/dialog";
 import { FieldError } from "../../components/ui/field-error";
 import { InputField } from "../../components/ui/input-field";
 import { Label } from "../../components/ui/label";
@@ -115,30 +114,22 @@ function CatalogFields({ name, label, options, selected }: {
   );
 }
 
-export default function AdminPropertyEditor({ property, disabled, onSaved }: {
+export default function AdminPropertyEditor({ property, onClose, onCloseAutoFocus, onSaved }: {
   property: AdminProperty;
-  disabled: boolean;
+  onClose: () => void;
+  onCloseAutoFocus: (event: Event) => void;
   onSaved: (property: AdminUpdatedProperty) => void;
 }) {
-  const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [locationError, setLocationError] = useState("");
-  const [location, setLocation] = useState({ province: "", provinceId: "", city: "", cityId: "" });
+  const [location, setLocation] = useState(() => ({
+    province: property.province?.name ?? "",
+    provinceId: property.province?.id ?? "",
+    city: property.city?.name ?? "",
+    cityId: property.city?.id ?? "",
+  }));
   const submitting = useRef(false);
-
-  function changeOpen(nextOpen: boolean) {
-    if (submitting.current) return;
-    if (nextOpen) {
-      setLocation({
-        province: property.province?.name ?? "", provinceId: property.province?.id ?? "",
-        city: property.city?.name ?? "", cityId: property.city?.id ?? "",
-      });
-      setError("");
-      setLocationError("");
-    }
-    setOpen(nextOpen);
-  }
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -160,7 +151,7 @@ export default function AdminPropertyEditor({ property, disabled, onSaved }: {
       return;
     }
     if (!Object.keys(updates).length) {
-      setOpen(false);
+      onClose();
       return;
     }
 
@@ -169,7 +160,7 @@ export default function AdminPropertyEditor({ property, disabled, onSaved }: {
     try {
       const result = await adminService.updateProperty(property.id, updates);
       onSaved(result.property);
-      setOpen(false);
+      onClose();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "No se pudo guardar la publicación.");
     } finally {
@@ -179,18 +170,13 @@ export default function AdminPropertyEditor({ property, disabled, onSaved }: {
   }
 
   return (
-    <Dialog open={open} onOpenChange={changeOpen}>
-      <DialogTrigger asChild>
-        <Button variant="outline" disabled={disabled}>
-          <Pencil className="size-4" aria-hidden="true" />Editar publicación
-        </Button>
-      </DialogTrigger>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-3xl" showCloseButton={!saving}>
+    <Dialog open onOpenChange={(open) => { if (!open && !submitting.current) onClose(); }}>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-3xl" showCloseButton={!saving} onCloseAutoFocus={onCloseAutoFocus}>
         <DialogHeader>
           <DialogTitle>Editar publicación</DialogTitle>
           <DialogDescription>Las fotos se gestionan desde la cuenta del publicador.</DialogDescription>
         </DialogHeader>
-        {open && <form className="space-y-5" onSubmit={save} aria-busy={saving}>
+        <form className="space-y-5" onSubmit={save} aria-busy={saving}>
           <fieldset disabled={saving} className="space-y-5">
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="sm:col-span-2">
@@ -229,10 +215,10 @@ export default function AdminPropertyEditor({ property, disabled, onSaved }: {
           </fieldset>
           <FieldError>{error}</FieldError>
           <DialogFooter>
-            <Button type="button" variant="outline" disabled={saving} onClick={() => changeOpen(false)}>Cancelar</Button>
+            <Button type="button" variant="outline" disabled={saving} onClick={onClose}>Cancelar</Button>
             <Button type="submit" disabled={saving}>{saving ? "Guardando..." : "Guardar cambios"}</Button>
           </DialogFooter>
-        </form>}
+        </form>
       </DialogContent>
     </Dialog>
   );

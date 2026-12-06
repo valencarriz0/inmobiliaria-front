@@ -1,8 +1,8 @@
 import ManagedPropertyDetail from "../../components/ManagedPropertyDetail";
 import PropertyConsultations from "../../components/PropertyConsultations";
+import PublicationActionsMenu from "../../components/PublicationActionsMenu";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "../../components/ui/button";
-import { Card, CardContent } from "../../components/ui/card";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -13,7 +13,6 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "../../components/ui/alert-dialog";
-import { Pause, Play, Pencil, Trash } from "lucide-react";
 import HeaderUser from "../../components/HeaderUser";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useProperty } from "../../hooks/use-property";
@@ -22,8 +21,8 @@ import { FieldError } from "../../components/ui/field-error";
 import type { PublicationActivity, PublisherProperty } from "../../types/publisher-property";
 import { getPublisherMetrics } from "../../services/publisherMetricsService";
 import { publicationListPath } from "../../lib/publication-search";
-import PropertyChangeHistoryDialog from "../../components/PropertyChangeHistoryDialog";
-import { PropertyDetailSkeleton } from "../../components/LoadingSkeletons";
+import PropertyChangeHistory from "../../components/PropertyChangeHistory";
+import { ManagedPropertyDetailSkeleton } from "../../components/LoadingSkeletons";
 
 export default function PropertyDetailPublisher() {
   const { id } = useParams();
@@ -31,7 +30,7 @@ export default function PropertyDetailPublisher() {
   const backTo = publicationListPath("/dashboard", state);
   const { property, loading, error, refresh } = useProperty(id, "publisher");
 
-  if (loading) return <div className="min-h-screen bg-background"><HeaderUser /><PropertyDetailSkeleton /></div>;
+  if (loading) return <div className="min-h-screen bg-background"><HeaderUser /><ManagedPropertyDetailSkeleton /></div>;
   if (error || !property || property.publicationStatus === "deleted") {
     return (
       <div className="min-h-screen bg-background">
@@ -55,8 +54,8 @@ function PublisherPropertyDetail({ property, refresh, backTo }: { property: Publ
   const [pauseOpen, setPauseOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [actionError, setActionError] = useState<string>();
-  const [historyOpen, setHistoryOpen] = useState(false);
   const inFlight = useRef(false);
+  const actionsTrigger = useRef<HTMLButtonElement>(null);
 
   const [activity, setActivity] = useState<PublicationActivity | "loading" | undefined>("loading");
   useEffect(() => {
@@ -98,6 +97,11 @@ function PublisherPropertyDetail({ property, refresh, backTo }: { property: Publ
     else void runAction("reactivate");
   };
 
+  const focusActions = (event: Event) => {
+    event.preventDefault();
+    actionsTrigger.current?.focus({ preventScroll: true });
+  };
+
   return (
     <>
       <ManagedPropertyDetail
@@ -105,54 +109,30 @@ function PublisherPropertyDetail({ property, refresh, backTo }: { property: Publ
         backTo={backTo}
         statisticsTo="/dashboard?tab=stats"
         activity={activity}
-        expandableDescription
-        belowDescription={<PropertyConsultations propertyId={property.id} />}
-      >
-        <Card className="space-y-3">
-          <CardContent className="flex flex-col gap-3" aria-busy={saving}>
-            {!deleteOpen && !pauseOpen && <FieldError>{actionError}</FieldError>}
-            {saving && <p role="status" className="text-sm">Guardando cambios...</p>}
-            <Button
-              variant="outline"
-              className="w-full flex items-center justify-center"
-              onClick={toggleStatus}
-              disabled={saving}
-            >
-              {property.publicationStatus === "active" ? (
-                <>
-                  <Pause className="h-4 w-4 mr-2" /> Pausar publicación
-                </>
-              ) : (
-                <>
-                  <Play className="h-4 w-4 mr-2" /> Activar publicación
-                </>
-              )}
-            </Button>
-            <Button variant="outline" className="w-full" onClick={() => setHistoryOpen(true)} disabled={saving}>Historial de cambios</Button>
-            <Button
-              className="w-full"
-              disabled={saving}
-              onClick={() => navigate(`/editProperty/${property.id}`, { state })}
-            >
-              <Pencil className="h-4 w-4 mr-2" /> Editar publicación
-            </Button>
-
-            <Button
-              variant="destructive"
-              className="w-full flex items-center justify-center"
-              onClick={() => { setActionError(undefined); setDeleteOpen(true); }}
-              disabled={saving}
-            >
-              <Trash className="h-4 w-4 mr-2" /> Eliminar publicación
-            </Button>
-          </CardContent>
-        </Card>
-      </ManagedPropertyDetail>
-      <PropertyChangeHistoryDialog propertyId={property.id} open={historyOpen} onOpenChange={setHistoryOpen} />
+        activityPanels={<>
+          <PropertyConsultations propertyId={property.id} />
+          <PropertyChangeHistory propertyId={property.id} />
+        </>}
+        actionsBusy={saving}
+        actionFeedback={<>
+          {!deleteOpen && !pauseOpen && <FieldError>{actionError}</FieldError>}
+          {saving && <p role="status" className="mt-1.5 text-sm">Guardando cambios...</p>}
+        </>}
+        actions={
+          <PublicationActionsMenu
+            status={property.publicationStatus}
+            disabled={saving}
+            triggerRef={actionsTrigger}
+            onEdit={() => navigate(`/editProperty/${property.id}`, { state })}
+            onStatusChange={toggleStatus}
+            onDelete={() => { setActionError(undefined); setDeleteOpen(true); }}
+          />
+        }
+      />
 
       {/* Modal Confirmación Eliminar */}
       <AlertDialog open={deleteOpen} onOpenChange={(open) => { if (!inFlight.current) setDeleteOpen(open); }}>
-        <AlertDialogContent>
+        <AlertDialogContent onCloseAutoFocus={focusActions}>
           <AlertDialogHeader>
             <AlertDialogTitle>¿Eliminar propiedad?</AlertDialogTitle>
             <AlertDialogDescription>
@@ -165,7 +145,7 @@ function PublisherPropertyDetail({ property, refresh, backTo }: { property: Publ
               Cancelar
             </AlertDialogCancel>
             <AlertDialogAction
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              variant="destructive"
               disabled={saving}
               onClick={(event) => { event.preventDefault(); void runAction("delete"); }}
             >
@@ -176,7 +156,7 @@ function PublisherPropertyDetail({ property, refresh, backTo }: { property: Publ
       </AlertDialog>
       {/* Modal Confirmación Pausar */}
       <AlertDialog open={pauseOpen} onOpenChange={(open) => { if (!inFlight.current) setPauseOpen(open); }}>
-        <AlertDialogContent>
+        <AlertDialogContent onCloseAutoFocus={focusActions}>
           <AlertDialogHeader>
             <AlertDialogTitle>¿Pausar propiedad?</AlertDialogTitle>
             <AlertDialogDescription>

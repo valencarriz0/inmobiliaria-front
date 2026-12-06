@@ -1,14 +1,13 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
-import { Pause, Play, Trash } from "lucide-react";
 import { toast } from "sonner";
 import HeaderUser from "../../components/HeaderUser";
 import ManagedPropertyDetail from "../../components/ManagedPropertyDetail";
-import PropertyChangeHistoryDialog from "../../components/PropertyChangeHistoryDialog";
-import { PropertyDetailSkeleton } from "../../components/LoadingSkeletons";
+import PropertyChangeHistory from "../../components/PropertyChangeHistory";
+import PublicationActionsMenu from "../../components/PublicationActionsMenu";
+import { ManagedPropertyDetailSkeleton } from "../../components/LoadingSkeletons";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "../../components/ui/alert-dialog";
 import { Button } from "../../components/ui/button";
-import { Card, CardContent } from "../../components/ui/card";
 import { FieldError } from "../../components/ui/field-error";
 import { mapPublisherProperty } from "../../lib/publisher-property";
 import { publicationListPath } from "../../lib/publication-search";
@@ -27,13 +26,24 @@ function AdminPublicationDetail({ id }: { id?: string }) {
   const navigate = useNavigate();
   const { state } = useLocation();
   const publicationsTab = publicationListPath("/admin", state);
+  const adminUserId: unknown = state?.adminUserId;
+  const userDetailPath = typeof adminUserId === "string" && adminUserId
+    ? `/admin/users/${encodeURIComponent(adminUserId)}`
+    : undefined;
   const [detail, setDetail] = useState<AdminPropertyDetailResponse>();
   const property = detail?.property;
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [historyOpen, setHistoryOpen] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [historyRevision, setHistoryRevision] = useState(0);
   const [action, setAction] = useState<AdminAction | null>(null);
   const [saving, setSaving] = useState(false);
+  const actionsTrigger = useRef<HTMLButtonElement>(null);
+
+  const focusActions = (event: Event) => {
+    event.preventDefault();
+    actionsTrigger.current?.focus({ preventScroll: true });
+  };
 
   const load = useCallback(async (signal?: AbortSignal) => {
     if (!id) { setLoading(false); return; }
@@ -66,6 +76,7 @@ function AdminPublicationDetail({ id }: { id?: string }) {
         publisher: current.property.publisher,
       },
     });
+    setHistoryRevision((revision) => revision + 1);
   }
 
   const runAction = async () => {
@@ -88,7 +99,7 @@ function AdminPublicationDetail({ id }: { id?: string }) {
     }
   };
 
-  if (loading) return <div className="min-h-screen bg-background"><HeaderUser /><PropertyDetailSkeleton label="Cargando publicación..." /></div>;
+  if (loading) return <div className="min-h-screen bg-background"><HeaderUser /><ManagedPropertyDetailSkeleton /></div>;
   if (!property) return <div className="min-h-screen bg-background"><HeaderUser /><main className="page-content"><p role="alert">{error || "Publicación no encontrada."}</p><Button className="mt-4" variant="outline" onClick={() => void load()}>Reintentar</Button></main></div>;
 
   const agencyName = property.publisher?.agencyName?.trim();
@@ -101,32 +112,40 @@ function AdminPublicationDetail({ id }: { id?: string }) {
   return <>
     <ManagedPropertyDetail
       property={mapPublisherProperty(property)}
-      backTo={publicationsTab}
+      backTo={userDetailPath ? undefined : publicationsTab}
+      backFallbackTo={userDetailPath}
       statisticsTo="/admin"
       activity={detail?.activity}
       publisher={publisher}
-    >
-      <Card className="rounded-2xl border-border/80 bg-background shadow-md">
-        <CardContent className="flex flex-col gap-3" aria-busy={saving}>
-          <FieldError>{error}</FieldError>
-          {property.publicationStatus !== "deleted" && <AdminPropertyEditor property={property} disabled={saving} onSaved={(updated) => {
-            applyPropertyUpdate(updated);
-            setError("");
-            toast.success("Publicación actualizada.");
-          }} />}
-          <Button variant="outline" onClick={() => setHistoryOpen(true)} disabled={saving}>Historial de cambios</Button>
-          {property.publicationStatus === "active" && <Button variant="outline" onClick={() => setAction("pause")} disabled={saving}><Pause className="size-4" aria-hidden="true" />Pausar publicación</Button>}
-          {property.publicationStatus === "paused" && <Button variant="outline" onClick={() => setAction("reactivate")} disabled={saving}><Play className="size-4" aria-hidden="true" />Reactivar publicación</Button>}
-          {property.publicationStatus !== "deleted" && <Button variant="destructive" className="admin-destructive-action" onClick={() => setAction("delete")} disabled={saving}><Trash className="size-4" aria-hidden="true" />Eliminar publicación</Button>}
-        </CardContent>
-      </Card>
-    </ManagedPropertyDetail>
+      activityPanels={<PropertyChangeHistory key={historyRevision} propertyId={property.id} loadHistory={adminService.propertyHistory} />}
+      actionsBusy={saving}
+      actionFeedback={!action && <FieldError>{error}</FieldError>}
+      actions={
+        <PublicationActionsMenu
+          status={property.publicationStatus}
+          disabled={saving}
+          triggerRef={actionsTrigger}
+          onEdit={() => setEditing(true)}
+          onStatusChange={() => setAction(property.publicationStatus === "active" ? "pause" : "reactivate")}
+          onDelete={() => setAction("delete")}
+        />
+      }
+    />
 
-    <PropertyChangeHistoryDialog propertyId={property.id} open={historyOpen} onOpenChange={setHistoryOpen} loadHistory={adminService.propertyHistory} />
+    {editing && <AdminPropertyEditor
+      property={property}
+      onClose={() => setEditing(false)}
+      onCloseAutoFocus={focusActions}
+      onSaved={(updated) => {
+        applyPropertyUpdate(updated);
+        setError("");
+        toast.success("Publicación actualizada.");
+      }}
+    />}
     <AlertDialog open={Boolean(action)} onOpenChange={(open) => { if (!open && !saving) setAction(null); }}>
-      <AlertDialogContent>
+      <AlertDialogContent onCloseAutoFocus={focusActions}>
         <AlertDialogHeader><AlertDialogTitle>{action === "delete" ? "Eliminar publicación" : action === "pause" ? "Pausar publicación" : "Reactivar publicación"}</AlertDialogTitle><AlertDialogDescription>Esta acción quedará registrada en el historial administrativo.</AlertDialogDescription></AlertDialogHeader>
-        <AlertDialogFooter><AlertDialogCancel disabled={saving}>Cancelar</AlertDialogCancel><AlertDialogAction disabled={saving} className={action === "delete" ? "admin-destructive-action bg-destructive text-destructive-foreground hover:bg-destructive/90" : undefined} onClick={(event) => { event.preventDefault(); void runAction(); }}>{saving ? "Procesando..." : "Confirmar"}</AlertDialogAction></AlertDialogFooter>
+        <AlertDialogFooter><AlertDialogCancel disabled={saving}>Cancelar</AlertDialogCancel><AlertDialogAction disabled={saving} variant={action === "delete" ? "destructive" : "default"} onClick={(event) => { event.preventDefault(); void runAction(); }}>{saving ? "Procesando..." : "Confirmar"}</AlertDialogAction></AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
   </>;

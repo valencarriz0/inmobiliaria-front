@@ -55,12 +55,20 @@ const publisherSortOptions = [
   ["price-asc", "Menor precio"], ["views", "Más vistas"], ["consultations", "Más consultas"],
 ] as const;
 
+type ConsultationsResult = {
+  propertyId?: string;
+  retry: number;
+  consultations: Consultation[];
+  error?: string;
+};
+
 export default function PublisherDashboard() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [activeTab, setActiveTab] = useState<"listings" | "consultations" | "stats">(() => {
     const initialTab = searchParams.get("tab");
     return initialTab === "consultations" || initialTab === "stats" ? initialTab : "listings";
   });
+  const consultationPropertyId = searchParams.get("propertyId") || undefined;
   const propertySort = publisherSortOptions.find(([value]) => value === searchParams.get("sort"))?.[0] ?? "recent";
   const applyText = useCallback((q: string) => {
     setSearchParams((params) => updatePublicationSearchParams(params, { q, page: "" }), { replace: true });
@@ -76,10 +84,8 @@ export default function PublisherDashboard() {
   const { properties, loading, error, applyPropertyStatus } = usePublisherProperties();
   const [metrics, setMetrics] = useState<PublisherMetrics | null>(null);
   const [metricsLoading, setMetricsLoading] = useState(true);
-  const [consultations, setConsultations] = useState<Consultation[]>([]);
+  const [consultationResult, setConsultationResult] = useState<ConsultationsResult>();
   const [consultationNotifications, setConsultationNotifications] = useState<AppNotification[]>([]);
-  const [consultationsLoading, setConsultationsLoading] = useState(true);
-  const [consultationError, setConsultationError] = useState("");
   const [consultationRetry, setConsultationRetry] = useState(0);
   const [metricsError, setMetricsError] = useState(false);
   const [actionProperty, setActionProperty] = useState<PublisherProperty | null>(null);
@@ -108,23 +114,21 @@ export default function PublisherDashboard() {
   useEffect(() => {
     let active = true;
     const controller = new AbortController();
-    setConsultationsLoading(true);
     const loadConsultations = async () => {
-      const [consultationResult, notificationResult] = await Promise.allSettled([
-        consultationService.publisher(undefined, controller.signal),
+      const [received, notificationResult] = await Promise.allSettled([
+        consultationService.publisher(consultationPropertyId, controller.signal),
         notificationService.list(),
       ]);
       if (!active) return;
-      if (consultationResult.status === "fulfilled") {
-        setConsultations(consultationResult.value);
-        setConsultationError("");
-      } else if (!controller.signal.aborted) {
-        setConsultationError("No se pudieron cargar las consultas recibidas.");
-      }
+      setConsultationResult({
+        propertyId: consultationPropertyId,
+        retry: consultationRetry,
+        consultations: received.status === "fulfilled" ? received.value : [],
+        error: received.status === "rejected" ? "No se pudieron cargar las consultas recibidas." : undefined,
+      });
       if (notificationResult.status === "fulfilled") {
         setConsultationNotifications(notificationResult.value.notifications.filter((notification) => notification.type === "new_consultation"));
       }
-      setConsultationsLoading(false);
     };
     void loadConsultations();
     const pollId = window.setInterval(() => {
@@ -135,7 +139,7 @@ export default function PublisherDashboard() {
       controller.abort();
       window.clearInterval(pollId);
     };
-  }, [consultationRetry]);
+  }, [consultationPropertyId, consultationRetry]);
 
   const topProperty = metrics?.mostViewed;
   const metricsByProperty = useMemo(() => new Map(metrics?.properties.map((item) => [item.propertyId, item])), [metrics]);
@@ -164,6 +168,15 @@ export default function PublisherDashboard() {
   };
   const newConsultationIds = useMemo(() => new Set(consultationNotifications.filter((notification) => !notification.readAt && notification.consultationId).map((notification) => notification.consultationId as string)), [consultationNotifications]);
   const newConsultationCount = newConsultationIds.size;
+  const currentConsultationResult = consultationResult?.propertyId === consultationPropertyId && consultationResult?.retry === consultationRetry
+    ? consultationResult : undefined;
+  const consultations = currentConsultationResult?.consultations ?? [];
+  const consultationPropertyTitle = consultationPropertyId
+    ? properties.find((property) => property.id === consultationPropertyId)?.title ?? consultations[0]?.property.title
+    : undefined;
+  const visibleNewConsultationCount = consultationPropertyId
+    ? consultations.filter(({ id }) => newConsultationIds.has(id)).length
+    : newConsultationCount;
 
   const selectTab = (tab: "listings" | "consultations" | "stats") => {
     setActiveTab(tab);
@@ -329,16 +342,27 @@ export default function PublisherDashboard() {
             {activeTab === "consultations" && (
               <section>
                 <div className="publisher-panel-heading">
-                  <div>
+                  <div className="min-w-0">
                     <h1>Consultas recibidas</h1>
-                    <p>Personas interesadas en tus propiedades</p>
+                    <p className="wrap-anywhere">{consultationPropertyId
+                      ? consultationPropertyTitle ?? "Publicación seleccionada"
+                      : "Personas interesadas en tus propiedades"}</p>
                   </div>
-                  {newConsultationCount > 0 && <span className="publisher-new-count">{newConsultationCount} nuevas</span>}
+                  <div className="flex flex-wrap items-center gap-2">
+                    {visibleNewConsultationCount > 0 && <span className="publisher-new-count">{visibleNewConsultationCount} nuevas</span>}
+                    {consultationPropertyId && (
+                      <Button type="button" variant="outline" size="sm" onClick={() => setSearchParams((params) => updatePublicationSearchParams(params, { propertyId: undefined }))}>
+                        Quitar filtro
+                      </Button>
+                    )}
+                  </div>
                 </div>
                 <ConsultationList
+                  key={consultationPropertyId}
                   consultations={consultations}
-                  loading={consultationsLoading}
-                  error={consultationError}
+                  loading={!currentConsultationResult}
+                  error={currentConsultationResult?.error ?? null}
+                  emptyMessage={consultationPropertyId ? "Todavía no recibiste consultas sobre esta propiedad." : undefined}
                   onRetry={() => setConsultationRetry((value) => value + 1)}
                   publisher
                   newConsultationIds={newConsultationIds}
@@ -373,7 +397,7 @@ export default function PublisherDashboard() {
             <AlertDialogFooter>
               <AlertDialogCancel disabled={savingAction}>Cancelar</AlertDialogCancel>
               <AlertDialogAction
-                className={action === "delete" ? "bg-destructive text-destructive-foreground hover:bg-destructive/90" : ""}
+                variant={action === "delete" ? "destructive" : "default"}
                 disabled={savingAction}
                 onClick={(event) => { event.preventDefault(); void runPropertyAction(); }}
               >

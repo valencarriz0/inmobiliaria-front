@@ -15,6 +15,7 @@ type ConsultationListProps = {
   error: string | null;
   onRetry: () => void;
   publisher?: boolean;
+  emptyMessage?: string;
   newConsultationIds?: ReadonlySet<string>;
   onMarkSeen?: (consultationId: string) => void;
 };
@@ -24,10 +25,10 @@ const sentSortOptions = [...dateSortOptions, ["property", "Propiedad de A a Z"]]
 const receivedSortOptions = [...dateSortOptions, ["new", "Nuevas primero"]] as const;
 type ConsultationSort = typeof sentSortOptions[number][0] | typeof receivedSortOptions[number][0];
 
-function EmptyConsultations({ publisher }: { publisher: boolean }) {
+function EmptyConsultations({ publisher, emptyMessage = "Todavía no recibiste consultas." }: { publisher: boolean; emptyMessage?: string }) {
   if (publisher) return <div className="publisher-empty-state">
     <MessageCircle size={22} aria-hidden="true" />
-    <span>Todavía no recibiste consultas.</span>
+    <span>{emptyMessage}</span>
   </div>;
 
   return <div className="publisher-empty-state user-consultations-empty">
@@ -39,7 +40,7 @@ function EmptyConsultations({ publisher }: { publisher: boolean }) {
 }
 
 export default function ConsultationList({
-  consultations, loading, error, onRetry, publisher = false, newConsultationIds, onMarkSeen,
+  consultations, loading, error, onRetry, publisher = false, emptyMessage, newConsultationIds, onMarkSeen,
 }: ConsultationListProps) {
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<ConsultationSort>("recent");
@@ -98,7 +99,7 @@ export default function ConsultationList({
         />
       )) : consultations.length ? (
         <p className="publisher-empty-state" role="status">No encontramos consultas que coincidan con la búsqueda.</p>
-      ) : <EmptyConsultations publisher={publisher} />}
+      ) : <EmptyConsultations publisher={publisher} emptyMessage={emptyMessage} />}
     </div>
   </>;
 }

@@ -1,39 +1,45 @@
-import { ArrowRight, MapPin, Navigation } from "lucide-react";
+import { ArrowRight, ArrowUpRight, ImageIcon, MapPin } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { OPERATION_TYPES, PUBLICATION_STATUSES } from "../constants/property";
-import { formatCharacteristics, formatLocation, formatPrice } from "../lib/formatters";
-import { hasValidCoordinates } from "../lib/geocoding";
+import { OPERATION_TYPES, PROPERTY_TYPES, PUBLICATION_STATUSES } from "../constants/property";
+import { formatArea, formatLocation, formatPrice } from "../lib/formatters";
 import type { PublicationActivity, PublisherProperty } from "../types/publisher-property";
 import BotonVolver from "./BotonVolver";
-import ExpandablePropertyDescription from "./ExpandablePropertyDescription";
 import HeaderUser from "./HeaderUser";
-import PropertyGallery from "./PropertyGallery";
-import PropertyMap from "./maps/PropertyMap";
-import { Card, CardContent, CardHeader, CardTitle } from "./ui/card";
+import { Button } from "./ui/button";
+import { Card, CardContent, CardHeader } from "./ui/card";
 import { Skeleton, SkeletonStatus } from "./ui/skeleton";
+import "../pages/Publisher/HomePublisher.css";
 
 interface ManagedPropertyDetailProps {
   property: PublisherProperty;
-  backTo: string;
+  backTo?: string;
+  backFallbackTo?: string;
   statisticsTo: string;
   activity?: PublicationActivity | "loading";
   publisher?: { name: string; agencyName?: string };
-  expandableDescription?: boolean;
-  belowDescription?: ReactNode;
-  children: ReactNode;
+  activityPanels: ReactNode;
+  actions: ReactNode;
+  actionsBusy: boolean;
+  actionFeedback?: ReactNode;
 }
 
-const descriptionClassName = "whitespace-pre-wrap break-words leading-relaxed text-muted-foreground";
+const updatedDateFormat = new Intl.DateTimeFormat("es-AR", {
+  dateStyle: "medium",
+  timeZone: "America/Argentina/Buenos_Aires",
+});
+const panelClass = "gap-0 rounded-[var(--tab-card-radius)] border-border bg-background p-4 shadow-[0_3px_14px_rgba(23,23,23,0.04)] sm:p-6";
 
 export default function ManagedPropertyDetail({
-  property, backTo, statisticsTo, activity, publisher, expandableDescription, belowDescription, children,
+  property, backTo, backFallbackTo, statisticsTo, activity, publisher, activityPanels, actions, actionsBusy, actionFeedback,
 }: ManagedPropertyDetailProps) {
-  const { location, latitude, longitude } = property;
-  const locationName = formatLocation(location);
-  const fullAddress = [location.street, location.number, locationName].filter(Boolean).join(", ");
-  const operationColor = property.operationType === "rent" ? "bg-primary"
-    : property.operationType === "sale" ? "bg-secondary" : "bg-tertiary";
+  const { location, publicationStatus } = property;
+  const street = [location.street, location.number].filter(Boolean).join(" ");
+  const address = [street, formatLocation(location)].filter(Boolean).join(", ");
+  const updatedAt = Date.parse(property.updatedAt);
+  const statusLabel = PUBLICATION_STATUSES[publicationStatus] ?? "Sin estado";
+  const cover = property.images[0];
+
   const counts = activity === "loading" ? undefined : activity;
   const views = counts?.views ?? 0;
   const consultations = counts?.consultations ?? 0;
@@ -43,128 +49,132 @@ export default function ManagedPropertyDetail({
   const metrics = [
     ["Vistas", counts?.views ?? "—", "bg-primary"],
     ["Consultas", counts?.consultations ?? "—", "bg-accent/45"],
-    ["Estado", PUBLICATION_STATUSES[property.publicationStatus] ?? "Sin estado", "bg-muted-foreground"],
+    ["Estado", statusLabel, "bg-muted-foreground"],
     ["Tasa de consulta", counts ? `${consultationRate}%` : "—", "bg-accent"],
   ] as const;
 
   return (
     <div className="min-h-screen bg-background">
       <HeaderUser />
-      <BotonVolver to={backTo} />
-      <main className="page-content grid grid-cols-1 gap-8 lg:grid-cols-3">
-        <div className="min-w-0 space-y-6 lg:col-span-2">
-          <div>
-            <div className="flex flex-wrap items-center gap-3 sm:flex-nowrap">
-              <h1 className="min-w-0 break-words text-3xl font-bold">{property.title}</h1>
-              <span className={`shrink-0 rounded-full px-3 py-1 text-xs font-semibold text-primary-foreground ${operationColor}`}>
-                {OPERATION_TYPES[property.operationType]}
-              </span>
+      <BotonVolver to={backTo} fallbackTo={backFallbackTo} />
+      <main className="page-content grid gap-4">
+        <Card className={panelClass}>
+          <header className="flex items-start gap-3 sm:gap-4">
+            <div className="grid h-16 w-20 shrink-0 place-items-center overflow-hidden rounded-lg bg-accent text-accent-foreground sm:h-24 sm:w-36">
+              {cover ? <img src={cover} alt={`Imagen de ${property.title}`} className="size-full object-cover" />
+                : <ImageIcon className="size-5" aria-hidden="true" />}
             </div>
-            <p className="mt-2 flex items-center gap-1 text-muted-foreground">
-              <MapPin className="size-4 shrink-0" aria-hidden="true" />{locationName || "Ubicación no informada"}
-            </p>
-          </div>
-
-          <PropertyGallery property={property} />
-
-          <div className="flex flex-wrap items-center justify-between gap-4 border-b pb-4">
-            <div className="flex flex-wrap gap-3 text-sm">
-              {formatCharacteristics(property).map((item) => (
-                <span key={item} className="rounded-full bg-tertiary px-3 py-1 text-tertiary-foreground">{item}</span>
-              ))}
-            </div>
-            <strong className="text-3xl font-bold text-foreground">{formatPrice(property.price, property.currency)}</strong>
-          </div>
-
-          <section>
-            <h2 className="mb-2 text-xl font-semibold">Descripción</h2>
-            {expandableDescription ? (
-              <ExpandablePropertyDescription description={property.description} className={descriptionClassName} />
-            ) : <p className={descriptionClassName}>{property.description}</p>}
-          </section>
-
-          {belowDescription}
-        </div>
-
-        <aside className="min-w-0 space-y-6">
-          <Card className="gap-0 overflow-hidden rounded-2xl border-border/80 bg-background py-0 shadow-md">
-            <CardHeader className="flex flex-wrap items-center justify-between gap-3 px-5 py-5">
-              <div>
-                <CardTitle className="text-lg">Actividad de la publicación</CardTitle>
-                <p className="mt-1 text-sm text-muted-foreground">Interacciones registradas</p>
+            <div className="min-w-0 flex-1">
+              <h1 className="font-grotesk text-xl leading-tight font-semibold tracking-tight wrap-anywhere sm:text-2xl">{property.title}</h1>
+              <p className="mt-1 flex items-start gap-1.5 text-xs text-foreground/70 sm:text-sm">
+                <MapPin className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+                <span className="min-w-0 wrap-anywhere">{address || "Ubicación no informada"}</span>
+              </p>
+              <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                <strong className="font-grotesk text-lg leading-tight font-semibold tabular-nums sm:text-xl">{formatPrice(property.price, property.currency)}</strong>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className={`publisher-status is-${publicationStatus} ${publicationStatus === "deleted" ? "bg-muted text-muted-foreground" : ""}`}>{statusLabel}</span>
+                  <span className={`publisher-operation-badge is-${property.operationType}`}>{OPERATION_TYPES[property.operationType]}</span>
+                </div>
               </div>
-              <Link to={statisticsTo} className="group inline-flex items-center gap-1 text-sm font-semibold text-foreground">
-                Ver estadísticas
-                <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
-              </Link>
-            </CardHeader>
-            <CardContent className="px-5 pb-5">
-              {activity === "loading" ? (
-                <SkeletonStatus label="Cargando actividad de la publicación..." className="space-y-5">
-                  <Skeleton className="h-3 w-full rounded-full" />
-                  <div className="grid grid-cols-2 gap-4">{[0, 1, 2, 3].map((item) => <Skeleton key={item} className="h-5 w-full" />)}</div>
-                </SkeletonStatus>
-              ) : (
-                <>
-                  {counts ? (
-                    <div
-                      className="flex h-3 overflow-hidden rounded-full bg-muted"
-                      role="img"
-                      aria-label={totalInteractions > 0 ? `${views} vistas y ${consultations} consultas registradas` : "Sin interacciones registradas"}
-                    >
-                      {totalInteractions > 0 && (
-                        <>
-                          <span className="h-full bg-primary" style={{ width: `${viewsShare}%` }} />
-                          <span className="h-full bg-accent/45" style={{ width: `${100 - viewsShare}%` }} />
-                        </>
-                      )}
-                    </div>
-                  ) : <p className="text-sm text-muted-foreground">La actividad de esta publicación no está disponible.</p>}
-                  <dl className="mt-5 grid grid-cols-2 gap-x-6 gap-y-4 text-sm">
-                    {metrics.map(([label, value, color]) => (
-                      <div key={label} className="flex min-w-0 items-center justify-between gap-2">
-                        <dt className="flex items-center gap-2 text-muted-foreground">
-                          <span className={`size-2.5 shrink-0 rounded-full ${color}`} aria-hidden="true" />{label}
-                        </dt>
-                        <dd className="font-semibold tabular-nums">{value}</dd>
-                      </div>
-                    ))}
-                  </dl>
-                </>
-              )}
-              {publisher && (
-                <div className="mt-5 border-t border-border pt-4">
-                  <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Publicador</p>
-                  <p className="mt-1 break-words font-semibold">{publisher.name}</p>
-                  {publisher.agencyName && <p className="break-words text-sm text-muted-foreground">{publisher.agencyName}</p>}
-                </div>
-              )}
-            </CardContent>
-          </Card>
+            </div>
+          </header>
 
-          <Card className="gap-0 overflow-hidden bg-background py-0 shadow-md">
-            {hasValidCoordinates(latitude, longitude) ? (
-              <PropertyMap latitude={latitude} longitude={longitude} displayName={locationName} className="h-[21rem] rounded-none" />
+          <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 border-t border-border pt-3 sm:grid-cols-4">
+            <div>
+              <dt className="text-xs text-foreground/70">Tipo</dt>
+              <dd className="mt-0.5 text-sm font-medium">{PROPERTY_TYPES[property.propertyType]}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-foreground/70">Superficie</dt>
+              <dd className="mt-0.5 text-sm font-medium tabular-nums">{formatArea(property.totalArea)}</dd>
+            </div>
+            {property.propertyType !== "land" && <div>
+              <dt className="text-xs text-foreground/70">Ambientes</dt>
+              <dd className="mt-0.5 text-sm font-medium tabular-nums">{property.rooms}</dd>
+            </div>}
+            {publisher ? (
+              <div>
+                <dt className="text-xs text-foreground/70">Publicador</dt>
+                <dd className="mt-0.5 text-sm font-medium wrap-anywhere">
+                  <span>{publisher.name}</span>
+                  {publisher.agencyName && <span className="block text-xs font-normal text-foreground/70">{publisher.agencyName}</span>}
+                </dd>
+              </div>
             ) : (
-              <div className="grid h-56 place-items-center bg-muted px-6 text-center">
-                <div>
-                  <MapPin className="mx-auto mb-3 size-8 text-foreground" aria-hidden="true" />
-                  <p className="text-sm text-muted-foreground">La ubicación exacta todavía no está disponible.</p>
-                </div>
+              <div>
+                <dt className="text-xs text-foreground/70">Actualizada</dt>
+                <dd className="mt-0.5 text-sm font-medium">
+                  {Number.isFinite(updatedAt)
+                    ? <time dateTime={property.updatedAt}>{updatedDateFormat.format(updatedAt)}</time>
+                    : "—"}
+                </dd>
               </div>
             )}
-            <CardContent className="flex items-center gap-3 px-5 py-4">
-              <span className="grid size-10 shrink-0 place-items-center rounded-full bg-accent/10 text-foreground">
-                <Navigation className="size-5" aria-hidden="true" />
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Dirección</p>
-                <p className="break-words text-sm font-semibold">{fullAddress || "Ubicación no informada"}</p>
-              </div>
-            </CardContent>
-          </Card>
-          {children}
-        </aside>
+          </dl>
+
+          <div className="mt-4" aria-busy={actionsBusy}>
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              {publicationStatus === "active" ? (
+                <Button asChild variant="link" size="sm">
+                  <Link to={`/detail/${encodeURIComponent(property.id)}`}>
+                    Ver en el catálogo <ArrowUpRight aria-hidden="true" />
+                  </Link>
+                </Button>
+              ) : <span className="text-sm text-foreground/70">Fuera del catálogo</span>}
+              {actions}
+            </div>
+            {actionFeedback}
+          </div>
+        </Card>
+
+        <Card className={panelClass}>
+          <CardHeader className="flex flex-wrap items-center justify-between gap-2 px-0">
+            <h2 className="font-grotesk text-lg leading-tight font-semibold tracking-tight">Actividad de la publicación</h2>
+            <Button asChild variant="ghost" size="sm">
+              <Link to={statisticsTo}>Ver estadísticas <ArrowRight aria-hidden="true" /></Link>
+            </Button>
+          </CardHeader>
+          <CardContent className="mt-3 px-0">
+            {activity === "loading" ? (
+              <SkeletonStatus label="Cargando actividad de la publicación..." className="space-y-4">
+                <Skeleton className="h-3 w-full rounded-full" />
+                <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                  {[0, 1, 2, 3].map((item) => <Skeleton key={item} className="h-5 w-full" />)}
+                </div>
+              </SkeletonStatus>
+            ) : (
+              <>
+                {counts ? (
+                  <div
+                    className="flex h-3 overflow-hidden rounded-full bg-muted"
+                    role="img"
+                    aria-label={totalInteractions > 0 ? `${views} vistas y ${consultations} consultas registradas` : "Sin interacciones registradas"}
+                  >
+                    {totalInteractions > 0 && (
+                      <>
+                        <span className="h-full bg-primary" style={{ width: `${viewsShare}%` }} />
+                        <span className="h-full bg-accent/45" style={{ width: `${100 - viewsShare}%` }} />
+                      </>
+                    )}
+                  </div>
+                ) : <p className="text-sm text-foreground/70">La actividad de esta publicación no está disponible.</p>}
+                <dl className="mt-4 grid gap-x-6 gap-y-3 text-sm min-[420px]:grid-cols-2 lg:grid-cols-4">
+                  {metrics.map(([label, value, color]) => (
+                    <div key={label} className="flex min-w-0 items-center justify-between gap-2">
+                      <dt className="flex min-w-0 items-center gap-2 text-foreground/70">
+                        <span className={`size-2.5 shrink-0 rounded-full ${color}`} aria-hidden="true" />{label}
+                      </dt>
+                      <dd className="font-semibold tabular-nums">{value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </>
+            )}
+          </CardContent>
+        </Card>
+
+        {activityPanels}
       </main>
     </div>
   );

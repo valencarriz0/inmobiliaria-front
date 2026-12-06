@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import AdminDashboard from "../src/pages/Admin/Dashboard";
 import AdminPropertyDetail from "../src/pages/Admin/PropertyDetail";
 import AdminUserDetail from "../src/pages/Admin/UserDetail";
@@ -10,6 +10,7 @@ import { mapPublisherProperty } from "../src/lib/publisher-property";
 
 const statisticsMock = vi.hoisted(() => vi.fn());
 const propertyMock = vi.hoisted(() => vi.fn());
+const adminPropertyHistoryMock = vi.hoisted(() => vi.fn());
 const updatePropertyMock = vi.hoisted(() => vi.fn());
 const pauseMock = vi.hoisted(() => vi.fn());
 const propertiesMock = vi.hoisted(() => vi.fn());
@@ -23,6 +24,7 @@ const revokePublishingMock = vi.hoisted(() => vi.fn());
 const sendRecoveryMock = vi.hoisted(() => vi.fn());
 const applicationsMock = vi.hoisted(() => vi.fn());
 const publisherPropertyMock = vi.hoisted(() => vi.fn());
+const publisherPropertyHistoryMock = vi.hoisted(() => vi.fn());
 const publisherMetricsMock = vi.hoisted(() => vi.fn());
 const publisherConsultationsMock = vi.hoisted(() => vi.fn());
 const notificationsMock = vi.hoisted(() => vi.fn());
@@ -44,22 +46,18 @@ vi.mock("../src/services/adminService", () => ({ adminService: {
   pauseProperty: pauseMock,
   reactivateProperty: vi.fn(),
   deleteProperty: vi.fn(),
-  propertyHistory: vi.fn(),
+  propertyHistory: adminPropertyHistoryMock,
 } }));
 vi.mock("../src/services/publisherApplicationService", () => ({
   getAdminPublisherApplications: applicationsMock,
   approvePublisherApplication: vi.fn(),
   rejectPublisherApplication: vi.fn(),
 }));
-vi.mock("../src/services/publisherPropertyService", () => ({ publisherPropertyService: { detail: publisherPropertyMock } }));
+vi.mock("../src/services/publisherPropertyService", () => ({ publisherPropertyService: { detail: publisherPropertyMock, history: publisherPropertyHistoryMock } }));
 vi.mock("../src/services/publisherMetricsService", () => ({ getPublisherMetrics: publisherMetricsMock }));
 vi.mock("../src/services/consultationService", () => ({ consultationService: { publisher: publisherConsultationsMock } }));
 vi.mock("../src/services/notificationService", () => ({ notificationService: { list: notificationsMock, read: readNotificationMock } }));
 vi.mock("../src/components/HeaderUser", () => ({ default: () => <header>Cabecera</header> }));
-vi.mock("../src/components/BotonVolver", () => ({ default: () => <nav>Volver</nav> }));
-vi.mock("../src/components/PropertyGallery", () => ({ default: () => <div>Galería</div> }));
-vi.mock("../src/components/PropertyChangeHistoryDialog", () => ({ default: () => null }));
-vi.mock("../src/components/maps/PropertyMap", () => ({ default: () => <div>Mapa</div> }));
 
 const adminUser = {
   id: "u1", firstName: "Ana", lastName: "Pérez", email: "ana@example.com", phone: "2215551212",
@@ -80,6 +78,10 @@ const property = {
 const activity = { views: 8, consultations: 2 };
 
 describe("diseño del panel administrador", () => {
+  beforeEach(() => {
+    adminPropertyHistoryMock.mockResolvedValue({ history: [] });
+    publisherPropertyHistoryMock.mockResolvedValue({ history: [] });
+  });
   afterEach(() => vi.resetAllMocks());
 
   it("retira permisos con motivo obligatorio y muestra el nuevo rol y el historial", async () => {
@@ -399,27 +401,89 @@ describe("diseño del panel administrador", () => {
 
   it("muestra actividad y nombre del titular en el detalle y los conserva al pausar", async () => {
     propertyMock.mockResolvedValue({ property, activity });
+    const history = [
+      {
+        id: "change-1", action: "updated", createdAt: property.updatedAt,
+        previousData: { price: 99000, currency: "USD" }, newData: { price: 100000, currency: "USD" },
+      },
+      ...[9, 8, 7, 6].map((day) => ({
+        id: `reactivated-${day}`, action: "reactivated", createdAt: `2026-01-0${day}T12:00:00Z`,
+      })),
+      { id: "initial", action: "created", createdAt: "2026-01-05T12:00:00Z" },
+    ];
+    adminPropertyHistoryMock.mockResolvedValueOnce({ history }).mockResolvedValueOnce({
+      history: [{ id: "paused", action: "paused", createdAt: "2026-01-11T12:00:00Z" }, ...history],
+    });
     pauseMock.mockResolvedValue({ property: { ...property, publisher: undefined, publicationStatus: "paused" } });
+    const user = userEvent.setup();
     render(<MemoryRouter initialEntries={["/admin/properties/p1"]}><Routes><Route path="/admin/properties/:id" element={<AdminPropertyDetail />} /></Routes></MemoryRouter>);
 
     expect(await screen.findByRole("heading", { name: "Departamento céntrico" })).toBeTruthy();
-    expect(screen.getByText("Galería")).toBeTruthy();
+    expect(screen.getByRole("img", { name: "Imagen de Departamento céntrico" }).getAttribute("src")).toBe("cover.jpg");
+    expect(screen.getByText("San Martín 123, Córdoba")).toBeTruthy();
+    const catalogLink = screen.getByRole("link", { name: "Ver en el catálogo" });
+    expect(catalogLink.getAttribute("href")).toBe("/detail/p1");
     expect(screen.getByText("Ana Publica")).toBeTruthy();
     expect(screen.getByText("Inmobiliaria Centro")).toBeTruthy();
     expect(screen.getByRole("img", { name: "8 vistas y 2 consultas registradas" })).toBeTruthy();
     expect(screen.getByText("25%")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Ver estadísticas" }).getAttribute("href")).toBe("/admin");
-    expect(screen.getByRole("button", { name: "Historial de cambios" })).toBeTruthy();
+    const statistics = screen.getByRole("link", { name: "Ver estadísticas" });
+    const actions = screen.getByRole("button", { name: "Acciones" });
+    expect(statistics.getAttribute("href")).toBe("/admin");
+    const activityCard = within(statistics.closest<HTMLElement>('[data-slot="card"]')!);
+    expect(catalogLink.nextElementSibling).toBe(actions);
+    expect(activityCard.queryByRole("button", { name: "Acciones" })).toBeNull();
+    expect(activityCard.queryByRole("heading", { name: "Historial de cambios" })).toBeNull();
     expect(screen.queryByText(/Consultas recibidas/)).toBeNull();
     expect(publisherConsultationsMock).not.toHaveBeenCalled();
 
-    await userEvent.setup().click(screen.getByRole("button", { name: "Pausar publicación" }));
-    await userEvent.setup().click(screen.getByRole("button", { name: "Confirmar" }));
+    const historyCard = within(screen.getByRole("region", { name: "Historial de cambios" }));
+    const edited = await historyCard.findByRole("heading", { name: "Editada" });
+    const editedCard = within(edited.closest("article")!);
+    expect(editedCard.getByText("Antes").nextElementSibling?.textContent).toBe("USD 99.000");
+    expect(editedCard.getByText("Después").nextElementSibling?.textContent).toBe("USD 100.000");
+    expect(historyCard.queryByText("Creada")).toBeNull();
+    const pagination = within(historyCard.getByRole("navigation", { name: "Paginación del historial de cambios" }));
+    expect(pagination.getByText("Página 1 de 2")).toBeTruthy();
+    await user.click(pagination.getByRole("button", { name: "Siguiente" }));
+    expect(historyCard.getByText("Creada")).toBeTruthy();
+    expect(historyCard.queryByText("Editada")).toBeNull();
+    expect(pagination.getByText("Página 2 de 2")).toBeTruthy();
+    const sortHistory = historyCard.getByRole("combobox", { name: "Ordenar historial de cambios" });
+    expect(sortHistory.textContent).toBe("Más recientes");
+    sortHistory.focus();
+    await user.keyboard("{Enter}");
+    await user.click(screen.getByRole("option", { name: "Más antiguos" }));
+    expect(pagination.getByText("Página 1 de 2")).toBeTruthy();
+    expect(within(historyCard.getAllByRole("listitem")[0]).getByText("Creada")).toBeTruthy();
+    expect(historyCard.queryByText("Editada")).toBeNull();
+    await user.click(pagination.getByRole("button", { name: "Siguiente" }));
+    expect(historyCard.getByText("Editada")).toBeTruthy();
+    expect(historyCard.queryByText("Creada")).toBeNull();
+    expect(adminPropertyHistoryMock).toHaveBeenCalledWith("p1");
+    expect(adminPropertyHistoryMock).toHaveBeenCalledTimes(1);
+
+    await user.click(actions);
+    expect(screen.getAllByRole("menuitem").map((item) => item.textContent?.trim())).toEqual([
+      "Editar publicación", "Pausar publicación", "Eliminar publicación",
+    ]);
+    await user.click(screen.getByRole("menuitem", { name: "Pausar publicación" }));
+    const confirmation = within(await screen.findByRole("alertdialog", { name: "Pausar publicación" }));
+    expect(document.activeElement).toBe(confirmation.getByRole("button", { name: "Cancelar" }));
+    await user.click(confirmation.getByRole("button", { name: "Confirmar" }));
     await waitFor(() => expect(pauseMock).toHaveBeenCalledWith("p1"));
-    expect(await screen.findByRole("button", { name: "Reactivar publicación" })).toBeTruthy();
-    expect(screen.getByText("Pausada")).toBeTruthy();
+    expect(activityCard.getByText("Pausada")).toBeTruthy();
+    expect(screen.getByText("Fuera del catálogo").nextElementSibling).toBe(actions);
+    expect(screen.queryByRole("link", { name: "Ver en el catálogo" })).toBeNull();
     expect(screen.getByText("Ana Publica")).toBeTruthy();
     expect(screen.getByRole("img", { name: "8 vistas y 2 consultas registradas" })).toBeTruthy();
+    const refreshedHistory = within(screen.getByRole("region", { name: "Historial de cambios" }));
+    expect(await refreshedHistory.findByText("Pausada")).toBeTruthy();
+    expect(refreshedHistory.getByText("Página 1 de 2")).toBeTruthy();
+    expect(adminPropertyHistoryMock).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(document.activeElement).toBe(actions));
+    await user.click(actions);
+    expect(screen.getByRole("menuitem", { name: "Reactivar publicación" })).toBeTruthy();
   });
 
   it("edita una publicación pausada desde el detalle y conserva el formulario si falla el guardado", async () => {
@@ -435,8 +499,10 @@ describe("diseño del panel administrador", () => {
     const user = userEvent.setup();
     render(<MemoryRouter initialEntries={["/admin/properties/p1"]}><Routes><Route path="/admin/properties/:id" element={<AdminPropertyDetail />} /></Routes></MemoryRouter>);
 
-    await user.click(await screen.findByRole("button", { name: "Editar publicación" }));
-    const editor = within(screen.getByRole("dialog", { name: "Editar publicación" }));
+    const actions = await screen.findByRole("button", { name: "Acciones" });
+    await user.click(actions);
+    await user.click(screen.getByRole("menuitem", { name: "Editar publicación" }));
+    const editor = within(await screen.findByRole("dialog", { name: "Editar publicación" }));
     const title = editor.getByRole<HTMLInputElement>("textbox", { name: "Título" });
     expect(title.value).toBe("Terreno céntrico");
     expect(editor.getByRole<HTMLSelectElement>("combobox", { name: "Tipo de inmueble" }).value).toBe("land");
@@ -455,7 +521,48 @@ describe("diseño del panel administrador", () => {
     expect(screen.queryByRole("dialog", { name: "Editar publicación" })).toBeNull();
     expect(screen.getByText("Ana Publica")).toBeTruthy();
     expect(screen.getByRole("img", { name: "8 vistas y 2 consultas registradas" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Reactivar publicación" })).toBeTruthy();
+    await waitFor(() => expect(document.activeElement).toBe(actions));
+  });
+
+  it("abre las acciones junto al enlace al catálogo en el detalle del publicador", async () => {
+    publisherPropertyMock.mockResolvedValue(mapPublisherProperty(property));
+    publisherMetricsMock.mockResolvedValue({ properties: [{ propertyId: property.id, ...activity }] });
+    publisherConsultationsMock.mockResolvedValue([]);
+    notificationsMock.mockResolvedValue({ notifications: [] });
+    const user = userEvent.setup();
+    render(<MemoryRouter initialEntries={["/detailPublisher/p1"]}><Routes>
+      <Route path="/detailPublisher/:id" element={<PropertyDetailPublisher />} />
+      <Route path="/editProperty/p1" element={<h1>Editor del publicador</h1>} />
+    </Routes></MemoryRouter>);
+
+    const actions = await screen.findByRole("button", { name: "Acciones" });
+    const statistics = screen.getByRole("link", { name: "Ver estadísticas" });
+    const activityCard = within(statistics.closest<HTMLElement>('[data-slot="card"]')!);
+    const catalogLink = screen.getByRole("link", { name: "Ver en el catálogo" });
+    expect(catalogLink.getAttribute("href")).toBe("/detail/p1");
+    expect(catalogLink.nextElementSibling).toBe(actions);
+    expect(activityCard.queryByRole("button", { name: "Acciones" })).toBeNull();
+    const historyCard = screen.getByRole("region", { name: "Historial de cambios" });
+    const consultationsCard = screen.getByRole("region", { name: "Consultas de la propiedad" });
+    expect(historyCard.getAttribute("data-slot")).toBe("card");
+    expect(consultationsCard.getAttribute("data-slot")).toBe("card");
+    expect(historyCard.previousElementSibling).toBe(consultationsCard);
+    expect(await within(historyCard).findByText("No hay cambios registrados para esta publicación.")).toBeTruthy();
+    expect(publisherPropertyHistoryMock).toHaveBeenCalledWith("p1");
+    await user.click(actions);
+    expect(screen.getAllByRole("menuitem").map((item) => item.textContent?.trim())).toEqual([
+      "Editar publicación", "Pausar publicación", "Eliminar publicación",
+    ]);
+    await user.click(screen.getByRole("menuitem", { name: "Eliminar publicación" }));
+    const confirmation = within(await screen.findByRole("alertdialog", { name: "¿Eliminar propiedad?" }));
+    const cancel = confirmation.getByRole("button", { name: "Cancelar" });
+    expect(document.activeElement).toBe(cancel);
+    await user.click(cancel);
+    await waitFor(() => expect(document.activeElement).toBe(actions));
+
+    await user.click(actions);
+    await user.click(screen.getByRole("menuitem", { name: "Editar publicación" }));
+    expect(await screen.findByRole("heading", { name: "Editor del publicador" })).toBeTruthy();
   });
 
   it("muestra el total y las tres consultas más recientes de la publicación seleccionada", async () => {
@@ -485,10 +592,12 @@ describe("diseño del panel administrador", () => {
     expect(screen.getByRole("link", { name: "Ver estadísticas" }).getAttribute("href")).toBe("/dashboard?tab=stats");
     expect(publisherConsultationsMock).toHaveBeenCalledWith(property.id, expect.any(AbortSignal));
 
-    await screen.findByText("Consultas recibidas (4)");
+    const user = userEvent.setup();
+    const toggle = await screen.findByText("Consultas recibidas (4)");
     const panel = screen.getByRole("region", { name: "Consultas de la propiedad" });
-    expect(screen.getByRole("heading", { name: "Descripción" }).closest("section")?.nextElementSibling).toBe(panel);
-    expect(screen.queryByRole("button", { name: "Ver más" })).toBeNull();
+    expect(toggle.closest("details")?.open).toBe(false);
+    await user.click(toggle);
+    expect(toggle.closest("details")?.open).toBe(true);
     const cards = within(panel).getAllByRole("listitem");
     expect(cards.map((card) => within(card).getByRole("heading", { level: 3 }).textContent)).toEqual(["Ana Pérez", "Leo García", "Eva López"]);
     const consultation = within(cards[0]);
@@ -498,9 +607,8 @@ describe("diseño del panel administrador", () => {
     expect(consultation.getByRole("link", { name: "Correo" }).getAttribute("href")).toBe("mailto:ana@example.com");
     expect(consultation.getByRole("link", { name: "WhatsApp" }).getAttribute("href")).toBe("https://wa.me/543515550100");
     expect(consultation.queryByRole("link", { name: "Ver propiedad" })).toBeNull();
-    expect(within(panel).getByRole("link", { name: "Ver todas las consultas" }).getAttribute("href")).toBe("/dashboard?tab=consultations");
+    expect(within(panel).getByRole("link", { name: "Ver todas las consultas" }).getAttribute("href")).toBe("/dashboard?tab=consultations&propertyId=p1");
 
-    const user = userEvent.setup();
     const markSeen = consultation.getByRole("button", { name: "Marcar como vista la consulta de Ana Pérez" });
     await user.click(markSeen);
     expect(readNotificationMock).toHaveBeenNthCalledWith(1, "notification-1");
@@ -513,5 +621,9 @@ describe("diseño del panel administrador", () => {
     expect(notificationsMock).toHaveBeenCalledTimes(2);
     expect(within(panel).getByRole("button", { name: "Marcar como vista la consulta de Leo García" })).toBeTruthy();
     expect(within(panel).getByText("Consultas recibidas (4)")).toBeTruthy();
+    const pagination = within(panel).getByRole("navigation", { name: "Paginación de consultas de la propiedad" });
+    await user.click(within(pagination).getByRole("button", { name: "Siguiente" }));
+    expect(within(panel).getByRole("heading", { name: "Tomás Rojas" })).toBeTruthy();
+    expect(within(panel).queryByRole("heading", { name: "Ana Pérez" })).toBeNull();
   });
 });

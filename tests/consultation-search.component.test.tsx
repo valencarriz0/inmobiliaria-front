@@ -2,6 +2,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, expect, it, vi } from "vitest";
+import PropertyConsultations from "../src/components/PropertyConsultations";
 import PublisherDashboard from "../src/pages/Publisher/HomePublisher";
 import Activity from "../src/pages/User/Activity";
 import type { Consultation } from "../src/types/consultation";
@@ -58,6 +59,7 @@ const anotherConsultation: Consultation = {
 function renderPage(path: string) {
   return render(<MemoryRouter initialEntries={[path]}><Routes>
     <Route path="/activity" element={<Activity />} />
+    <Route path="/detailPublisher/property-1" element={<PropertyConsultations propertyId="property-1" />} />
     <Route path="/dashboard" element={<PublisherDashboard />} />
   </Routes></MemoryRouter>);
 }
@@ -122,4 +124,30 @@ it("filtra las consultas recibidas por nombre y correo y mantiene la acción par
   expect(screen.queryByText("Ana Pérez")).toBeNull();
   expect(services.publisher).toHaveBeenCalledOnce();
   expect(services.mine).not.toHaveBeenCalled();
+});
+
+it("abre el listado completo de consultas de una propiedad desde su detalle y permite quitar el filtro", async () => {
+  const propertyConsultations = [consultation, ...[2, 3, 4].map((index) => ({
+    ...consultation,
+    id: `house-consultation-${index}`,
+  }))];
+  services.publisher.mockImplementation(async (propertyId?: string) => propertyId
+    ? propertyConsultations : [...propertyConsultations, anotherConsultation]);
+  const user = userEvent.setup();
+  renderPage("/detailPublisher/property-1");
+
+  await user.click(await screen.findByText("Consultas recibidas (4)"));
+  await user.click(screen.getByRole("link", { name: "Ver todas las consultas" }));
+
+  expect(await screen.findByRole("heading", { name: "Consultas recibidas" })).toBeTruthy();
+  expect(await screen.findAllByRole("heading", { name: "Consulta por Casa con patio" })).toHaveLength(4);
+  expect(screen.queryByRole("heading", { name: "Consulta por Departamento céntrico" })).toBeNull();
+  expect(screen.getByText("Casa con patio", { selector: "p" })).toBeTruthy();
+  expect(services.publisher).toHaveBeenLastCalledWith("property-1", expect.any(AbortSignal));
+
+  await user.click(screen.getByRole("button", { name: "Quitar filtro" }));
+  expect(await screen.findByRole("heading", { name: "Consulta por Departamento céntrico" })).toBeTruthy();
+  expect(screen.getAllByRole("heading", { name: "Consulta por Casa con patio" })).toHaveLength(4);
+  expect(screen.queryByRole("button", { name: "Quitar filtro" })).toBeNull();
+  expect(services.publisher).toHaveBeenLastCalledWith(undefined, expect.any(AbortSignal));
 });

@@ -6,7 +6,8 @@ import type {
   PublisherApplicationStatusFilter,
   PublisherApplicationWithApplicant,
 } from "../types/publisher-application";
-import { apiRequest } from "./api.ts";
+import type { PageParams, Pagination } from "../types/pagination.ts";
+import { apiRequest, queryString } from "./api.ts";
 import { getAuthToken } from "./authStorage.ts";
 
 interface AuthorizedRequestOptions extends Omit<RequestInit, "body"> {
@@ -46,8 +47,10 @@ export function getMyPublisherApplication() {
   return authorizedRequest<{ application: PublisherApplication | null }>("/publisher-applications/me");
 }
 
-export function getAdminPublisherApplications(status: PublisherApplicationStatusFilter, signal?: AbortSignal) {
-  return authorizedRequest<{ applications: PublisherApplicationWithApplicant[] }>(`/admin/publisher-applications?status=${encodeURIComponent(status)}`, { signal });
+export function getAdminPublisherApplications(status: PublisherApplicationStatusFilter, signal?: AbortSignal, filters: PageParams & { sort?: string } = {}) {
+  return authorizedRequest<{ applications: PublisherApplicationWithApplicant[]; pagination: Pagination }>(
+    `/admin/publisher-applications${queryString({ status, ...filters })}`, { signal },
+  );
 }
 
 export function approvePublisherApplication(id: string) {

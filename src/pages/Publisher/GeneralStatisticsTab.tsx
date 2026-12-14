@@ -27,15 +27,16 @@ export default function GeneralStatisticsTab() {
   const [metric, setMetric] = useState<string>("views");
 
   useEffect(() => {
-    let active = true;
-    void getPublisherMetrics(period).then((result) => {
-      if (active) setData(result);
+    const controller = new AbortController();
+    const { signal } = controller;
+    void getPublisherMetrics(period, { includeProperties: false }, signal).then((result) => {
+      if (!signal.aborted) setData(result);
     }).catch(() => {
-      if (active) setError("No se pudieron cargar las estadísticas.");
+      if (!signal.aborted) setError("No se pudieron cargar las estadísticas.");
     }).finally(() => {
-      if (active) setLoading(false);
+      if (!signal.aborted) setLoading(false);
     });
-    return () => { active = false; };
+    return () => controller.abort();
   }, [period, retry]);
 
   return (

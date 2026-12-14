@@ -1,31 +1,26 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { MapPin, Pause, Play, Trash2, UserRound } from "lucide-react";
 import PublicationCard from "../../components/PublicationCard";
 import SearchBarAdmin from "../../components/SearchBarAdmin";
-import { PublicationPagination, PublicationResultsBar } from "../../components/PublicationSearchControls";
+import PaginationControls from "../../components/PaginationControls";
+import { PublicationResultsBar } from "../../components/PublicationSearchControls";
 import { CardListSkeleton } from "../../components/LoadingSkeletons";
 import { Button } from "../../components/ui/button";
 import { DropdownMenuItem } from "../../components/ui/dropdown-menu";
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "../../components/ui/alert-dialog";
-import { FieldError } from "../../components/ui/field-error";
 import { formatPublicLocation } from "../../lib/formatters";
 import { PUBLICATIONS_PAGE_SIZE, readAdminPropertySort, readAdminPublicationFilters, readPublicationPage, updatePublicationSearchParams } from "../../lib/publication-search";
 import { useLiveSearchText } from "../../hooks/use-live-search-text";
+import { usePageRequest } from "../../hooks/use-page-request";
 import { adminService } from "../../services/adminService";
-import type { AdminListedProperty, AdminPublicationFilters, Pagination } from "../../types/admin";
+import type { AdminListedProperty, AdminPublicationFilters } from "../../types/admin";
+import PublicationModerationDialog, { type AdminPublicationAction } from "./PublicationModerationDialog";
 
 const emptyFilters = readAdminPublicationFilters(new URLSearchParams());
 const sortOptions = [["recent", "Más recientes"], ["oldest", "Más antiguas"], ["updated", "Última modificación"]] as const;
-type PropertiesRequest = Parameters<typeof adminService.properties>[0];
-type PropertiesResult = {
-  request: PropertiesRequest;
-  reloadKey: number;
-  properties: AdminListedProperty[];
-  pagination?: Pagination;
-  error?: string;
-};
-type AdminPublicationAction = { property: AdminListedProperty; kind: "pause" | "reactivate" | "delete" };
+function publicationLoadError(reason: unknown) {
+  return reason instanceof Error ? reason.message : "No se pudieron cargar las publicaciones.";
+}
 
 export function AdminPropertiesSection() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -39,22 +34,21 @@ export function AdminPropertiesSection() {
   const sort = readAdminPropertySort(searchParams);
   const page = readPublicationPage(searchParams);
   const publicationsState = { publicationsSearch: searchParams.toString() };
-  const request = useMemo(() => ({
+  const load = useCallback((signal: AbortSignal) => adminService.properties({
     q: q || undefined, status, operationType: operationType || undefined, propertyType: propertyType || undefined,
     publisherId: publisherId || undefined, cityId: cityId || undefined, provinceId: provinceId || undefined,
     sort, page: String(page), limit: String(PUBLICATIONS_PAGE_SIZE),
-  }), [q, status, operationType, propertyType, publisherId, cityId, provinceId, sort, page]);
-  const [result, setResult] = useState<PropertiesResult>();
-  const [reloadKey, setReloadKey] = useState(0);
+  }, signal), [q, status, operationType, propertyType, publisherId, cityId, provinceId, sort, page]);
+  const changePage = useCallback((nextPage: number, replace = false) => {
+    setSearchParams((params) => updatePublicationSearchParams(params, { page: nextPage === 1 ? "" : String(nextPage) }), { replace });
+  }, [setSearchParams]);
+  const { data, previousData, loading: fetching, error, refresh: reload } = usePageRequest(load, {
+    page, onPageChange: changePage, enabled: !waitingForText, errorMessage: publicationLoadError,
+  });
   const [action, setAction] = useState<AdminPublicationAction | null>(null);
-  const [actionError, setActionError] = useState("");
-  const [savingAction, setSavingAction] = useState(false);
-  const current = !waitingForText && result?.request === request && result.reloadKey === reloadKey ? result : undefined;
-  const error = current?.error;
-  const lastPage = Math.max(1, current?.pagination?.totalPages ?? page);
-  const loading = !current || page > lastPage;
-  const properties = result?.properties ?? [];
-  const pagination = result?.pagination;
+  const loading = waitingForText || fetching;
+  const properties = (data ?? (loading ? previousData : undefined))?.properties ?? [];
+  const pagination = data?.pagination;
   const hasFilters = filters.status !== "all" || Boolean(filters.q || filters.publisherId || filters.operationType || filters.propertyType || filters.cityId || filters.provinceId);
   const total = pagination?.total ?? properties.length;
   const first = (page - 1) * PUBLICATIONS_PAGE_SIZE + 1;
@@ -62,30 +56,6 @@ export function AdminPropertiesSection() {
   const resultCount = total > 1 && properties.length > 0
     ? `${first === last ? first : `${first}–${last}`} de ${total} publicaciones`
     : `${total} ${total === 1 ? "publicación" : "publicaciones"}`;
-
-  useEffect(() => {
-    if (waitingForText) return;
-    const controller = new AbortController();
-    const load = async () => {
-      try {
-        const response = await adminService.properties(request, controller.signal);
-        if (!controller.signal.aborted) setResult({ ...response, request, reloadKey });
-      } catch (reason) {
-        if (!controller.signal.aborted) setResult({
-          request, reloadKey, properties: [],
-          error: reason instanceof Error ? reason.message : "No se pudieron cargar las publicaciones.",
-        });
-      }
-    };
-    void load();
-    return () => controller.abort();
-  }, [request, waitingForText, reloadKey]);
-
-  useEffect(() => {
-    if (page > lastPage) {
-      setSearchParams((params) => updatePublicationSearchParams(params, { page: lastPage === 1 ? "" : String(lastPage) }), { replace: true });
-    }
-  }, [page, lastPage, setSearchParams]);
 
   const search = (next: Omit<AdminPublicationFilters, "q">, clearSort = false) => {
     const params = updatePublicationSearchParams(searchParams, {
@@ -105,29 +75,8 @@ export function AdminPropertiesSection() {
     searchText.reset();
     search(emptyFilters, true);
   };
-  const reload = () => setReloadKey((key) => key + 1);
-
-  const runAction = async () => {
-    if (!action || savingAction) return;
-    setSavingAction(true);
-    setActionError("");
-    try {
-      if (action.kind === "pause") await adminService.pauseProperty(action.property.id);
-      else if (action.kind === "reactivate") await adminService.reactivateProperty(action.property.id);
-      else await adminService.deleteProperty(action.property.id);
-      const nextStatus = action.kind === "pause" ? "paused" : action.kind === "reactivate" ? "active" : "deleted";
-      if ((filters.status !== "all" && filters.status !== nextStatus) || sort === "updated") reload();
-      else setResult((previous) => previous && { ...previous, properties: previous.properties.map((property) => property.id === action.property.id ? { ...property, publicationStatus: nextStatus } : property) });
-      setAction(null);
-    } catch (reason) {
-      setActionError(reason instanceof Error ? reason.message : "No se pudo completar la operación.");
-    } finally {
-      setSavingAction(false);
-    }
-  };
 
   const selectAction = (property: AdminListedProperty, kind: AdminPublicationAction["kind"]) => {
-    setActionError("");
     setAction({ property, kind });
   };
 
@@ -155,33 +104,27 @@ export function AdminPropertiesSection() {
           detailTo={`/admin/properties/${property.id}`}
           detailState={publicationsState}
           activity={property.activity}
-          actionsDisabled={savingAction || loading}
+          actionsDisabled={loading}
           actions={property.publicationStatus !== "deleted" && <>
             {property.publicationStatus === "active" && <DropdownMenuItem onSelect={() => selectAction(property, "pause")}><Pause aria-hidden="true" /> Pausar</DropdownMenuItem>}
-            {property.publicationStatus === "paused" && <DropdownMenuItem onSelect={() => selectAction(property, "reactivate")}><Play aria-hidden="true" /> Reactivar</DropdownMenuItem>}
+            {property.publicationStatus === "paused" && property.publisherCanPublish && <DropdownMenuItem onSelect={() => selectAction(property, "reactivate")}><Play aria-hidden="true" /> Reactivar</DropdownMenuItem>}
             <DropdownMenuItem variant="destructive" onSelect={() => selectAction(property, "delete")}><Trash2 aria-hidden="true" /> Eliminar</DropdownMenuItem>
           </>}
         >
-          <dl className="admin-publication-details">
-            <div><dt><UserRound size={15} aria-hidden="true" /> Publicador</dt><dd>{publisherName || "No informado"}</dd></div>
-            <div><dt><MapPin size={15} aria-hidden="true" /> Ubicación</dt><dd>{location || "No informada"}</dd></div>
+          <dl className="admin-card-details admin-publication-details">
+            <div>
+              <dt><UserRound aria-hidden="true" /> Publicador</dt>
+              <dd>{publisherName || "No informado"}</dd>
+            </div>
+            <div>
+              <dt><MapPin aria-hidden="true" /> Ubicación</dt>
+              <dd>{location || "No informada"}</dd>
+            </div>
           </dl>
         </PublicationCard>;
       })}
     </div>}
-    {!loading && !error && <PublicationPagination page={page} totalPages={pagination?.totalPages ?? 0} onPageChange={(page) => setSearchParams(updatePublicationSearchParams(searchParams, { page: page === 1 ? "" : String(page) }))} />}
-    <AlertDialog open={Boolean(action)} onOpenChange={(open) => { if (!open && !savingAction) setAction(null); }}>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>{action?.kind === "delete" ? "¿Eliminar publicación?" : action?.kind === "pause" ? "¿Pausar publicación?" : "¿Reactivar publicación?"}</AlertDialogTitle>
-          <AlertDialogDescription>{action?.kind === "delete" ? `“${action.property.title}” se quitará del catálogo.` : action?.kind === "pause" ? `“${action.property.title}” dejará de aparecer en el catálogo hasta que se reactive.` : `“${action?.property.title ?? "La publicación"}” volverá a estar activa.`}</AlertDialogDescription>
-        </AlertDialogHeader>
-        <FieldError>{actionError}</FieldError>
-        <AlertDialogFooter>
-          <AlertDialogCancel disabled={savingAction}>Cancelar</AlertDialogCancel>
-          <AlertDialogAction disabled={savingAction} variant={action?.kind === "delete" ? "destructive" : "default"} onClick={(event) => { event.preventDefault(); void runAction(); }}>{savingAction ? "Procesando..." : "Confirmar"}</AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+    {!loading && !error && <PaginationControls page={page} totalPages={pagination?.totalPages ?? 0} onPageChange={changePage} />}
+    {action && <PublicationModerationDialog action={action} onClose={() => setAction(null)} onSuccess={reload} />}
   </section>;
 }

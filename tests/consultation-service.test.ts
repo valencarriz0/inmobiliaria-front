@@ -67,14 +67,15 @@ test("obtiene las consultas realizadas y recibidas desde sus endpoints autentica
     const requests: Request[] = [];
     globalThis.fetch = async (input, init) => {
       requests.push(new Request(input, init));
-      return json({ consultations: [consultation()] });
+      return json({ consultations: [consultation()], pagination: { page: 2, limit: 1, total: 3, totalPages: 3 } });
     };
     const mine = await consultationService.mine();
-    const received = await consultationService.publisher("property-id");
-    assert.equal(mine[0]?.property.images[0], "https://example.test/cover.jpg");
-    assert.equal(received[0]?.property.title, "Casa");
+    const received = await consultationService.publisher({ propertyId: "property-id", page: 2, limit: 1, q: "Casa" });
+    assert.equal(mine.consultations[0]?.property.images[0], "https://example.test/cover.jpg");
+    assert.equal(received.consultations[0]?.property.title, "Casa");
     assert.ok(requests[0]?.url.endsWith("/users/me/consultations"));
-    assert.ok(requests[1]?.url.endsWith("/publisher/consultations?propertyId=property-id"));
+    assert.ok(requests[1]?.url.endsWith("/publisher/consultations?propertyId=property-id&page=2&limit=1&q=Casa"));
+    assert.equal(received.pagination.total, 3);
     assert.ok(requests.every((request) => request.headers.get("authorization") === "Bearer jwt"));
   });
 });

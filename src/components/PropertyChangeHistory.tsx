@@ -1,18 +1,24 @@
 import { FilePlus2, History, Pause, Pencil, Play, Trash2 } from "lucide-react";
-import { useEffect, useId, useMemo, useState } from "react";
+import { useCallback, useId, useState } from "react";
 import { Button } from "./ui/button";
 import { Card } from "./ui/card";
 import { formatDate } from "../lib/formatters";
 import { publisherPropertyService } from "../services/publisherPropertyService";
-import type { PropertyHistoryEntry } from "../types/publisher-property";
+import { usePageRequest } from "../hooks/use-page-request";
 import { actionLabels, displayHistoryValue, historyChanges } from "../lib/property-history";
-import { PublicationPagination } from "./PublicationSearchControls";
+import PaginationControls from "./PaginationControls";
 import SortControl from "./SortControl";
 import { Skeleton, SkeletonStatus } from "./ui/skeleton";
+import { propertyModerationReasons } from "../constants/property-moderation";
 
 const fieldLabels: Record<string, string> = { title: "Título", description: "Descripción", operationType: "Categoría", propertyType: "Tipo de inmueble", price: "Precio", currency: "Moneda", cityId: "Localidad", street: "Calle", streetNumber: "Número", totalArea: "Superficie total", rooms: "Ambientes", bedrooms: "Dormitorios", bathrooms: "Baños", age: "Antigüedad", acceptsPets: "Mascotas", garage: "Cocheras", expenses: "Expensas", taxes: "Impuestos", commissions: "Comisiones", publicationStatus: "Estado" };
 
 const collectionLabels: Record<string, string> = { images: "las imágenes", services: "los servicios", amenities: "las comodidades" };
+const historyReasonLabels = {
+  ...propertyModerationReasons,
+  property: "Propiedad",
+  publishing_revoked: "Permisos de publicación revocados",
+};
 const actionIcons = {
   created: FilePlus2,
   updated: Pencil,
@@ -25,37 +31,21 @@ const sortOptions = [["recent", "Más recientes"], ["oldest", "Más antiguos"]] 
 type HistorySort = typeof sortOptions[number][0];
 
 export default function PropertyChangeHistory({
-  propertyId, loadHistory = publisherPropertyService.history,
+  propertyId, loadHistory = publisherPropertyService.history, version,
 }: {
   propertyId: string;
-  loadHistory?: (id: string) => Promise<{ history: PropertyHistoryEntry[] }>;
+  loadHistory?: typeof publisherPropertyService.history;
+  version?: string | number;
 }) {
   const titleId = useId();
-  const [history, setHistory] = useState<PropertyHistoryEntry[] | "error">();
-  const [attempt, setAttempt] = useState(0);
   const [page, setPage] = useState(1);
   const [sort, setSort] = useState<HistorySort>("recent");
-
-  useEffect(() => {
-    let current = true;
-    async function load() {
-      try {
-        const result = await loadHistory(propertyId);
-        if (current) setHistory(result.history);
-      } catch {
-        if (current) setHistory("error");
-      }
-    }
-    void load();
-    return () => { current = false; };
-  }, [propertyId, loadHistory, attempt]);
-
-  const sortedHistory = useMemo(() => {
-    if (!Array.isArray(history)) return [];
-    const direction = sort === "oldest" ? 1 : -1;
-    return [...history].sort((first, second) => direction * (Date.parse(first.createdAt) - Date.parse(second.createdAt)));
-  }, [history, sort]);
-  const offset = (page - 1) * pageSize;
+  const load = useCallback((signal: AbortSignal) =>
+    loadHistory(propertyId, { page, limit: pageSize, sort }, signal), [loadHistory, propertyId, page, sort]);
+  const { data, previousData, loading, error, refresh } = usePageRequest(load, {
+    page, onPageChange: setPage, errorMessage: "No se pudo cargar el historial de cambios.", version,
+  });
+  const history = data?.history ?? [];
 
   return (
     <Card role="region" aria-labelledby={titleId} className="gap-4 rounded-[var(--tab-card-radius)] border-border bg-background p-4 shadow-[0_3px_14px_rgba(23,23,23,0.04)] sm:p-6">
@@ -66,14 +56,14 @@ export default function PropertyChangeHistory({
           </span>
           <h2 id={titleId} className="font-grotesk text-lg leading-tight font-semibold tracking-tight">Historial de cambios</h2>
         </div>
-        {sortedHistory.length > 0 && (
+        {Boolean((data ?? previousData)?.pagination.total) && (
           <SortControl label="Ordenar historial de cambios" value={sort} options={sortOptions} onChange={(value) => {
             setSort(value);
             setPage(1);
           }} />
         )}
       </header>
-      {history === undefined ? (
+      {loading ? (
         <SkeletonStatus label="Consultando historial..." className="divide-y divide-border border-y border-border">
           {[0, 1, 2].map((item) => <div key={item} className="flex items-center gap-2.5 py-2.5">
             <Skeleton className="size-7 shrink-0 rounded-md" />
@@ -81,19 +71,20 @@ export default function PropertyChangeHistory({
             <Skeleton className="ml-auto h-3 w-28" />
           </div>)}
         </SkeletonStatus>
-      ) : history === "error" ? (
+      ) : error ? (
         <div className="space-y-3">
-          <p role="alert">No se pudo cargar el historial de cambios.</p>
-          <Button variant="outline" onClick={() => { setHistory(undefined); setAttempt((current) => current + 1); }}>Reintentar</Button>
+          <p role="alert">{error}</p>
+          <Button variant="outline" onClick={refresh}>Reintentar</Button>
         </div>
       ) : history.length === 0 ? (
         <p className="text-sm text-foreground/70">No hay cambios registrados para esta publicación.</p>
       ) : (
         <div>
           <ol className="divide-y divide-border border-y border-border">
-            {sortedHistory.slice(offset, offset + pageSize).map((entry) => {
+            {history.map((entry) => {
               const Icon = actionIcons[entry.action];
               const changes = entry.action === "updated" ? historyChanges(entry) : [];
+              const reason = entry.reason && historyReasonLabels[entry.reason];
 
               return <li key={entry.id} className="py-2.5">
                 <article className="grid grid-cols-[auto_minmax(0,1fr)] gap-2.5">
@@ -107,6 +98,20 @@ export default function PropertyChangeHistory({
                         {formatDate(entry.createdAt)}
                       </time>
                     </header>
+                    {(entry.actor || reason || entry.observations) && <dl className="mt-1.5 grid gap-1.5 text-xs">
+                      {entry.actor && <div>
+                        <dt className="font-medium">Responsable</dt>
+                        <dd className="wrap-anywhere">{entry.actor.firstName} {entry.actor.lastName}</dd>
+                      </div>}
+                      {reason && <div>
+                        <dt className="font-medium">Motivo</dt>
+                        <dd>{reason}</dd>
+                      </div>}
+                      {entry.observations && <div>
+                        <dt className="font-medium">Observaciones</dt>
+                        <dd className="whitespace-pre-wrap wrap-anywhere">{entry.observations}</dd>
+                      </div>}
+                    </dl>}
                     {changes.length > 0 && (
                       <ul className="mt-1.5 grid gap-2 text-xs">
                         {changes.map(({ key, before, after }) => (
@@ -137,10 +142,10 @@ export default function PropertyChangeHistory({
               </li>;
             })}
           </ol>
-          <PublicationPagination
+          <PaginationControls
             label="Paginación del historial de cambios"
             page={page}
-            totalPages={Math.ceil(sortedHistory.length / pageSize)}
+            totalPages={data?.pagination.totalPages ?? 0}
             onPageChange={setPage}
           />
         </div>

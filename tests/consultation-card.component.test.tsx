@@ -47,10 +47,15 @@ describe("ConsultationCard", () => {
     const onMarkSeen = vi.fn();
     render(<MemoryRouter><ConsultationCard consultation={consultation} publisher isNew onMarkSeen={onMarkSeen} /></MemoryRouter>);
 
+    const emailLink = screen.getByRole("link", { name: "Responder por correo" });
+    const whatsappLink = screen.getByRole("link", { name: "WhatsApp" });
+    const propertyLink = screen.getByRole("link", { name: "Ver propiedad" });
+
     expect(screen.getByText("Nueva")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Ver propiedad" }).getAttribute("href")).toBe("/detailPublisher/property-id");
-    expect(screen.getByRole("link", { name: "Responder por correo" }).getAttribute("href")).toBe("mailto:ana@example.com");
-    expect(screen.getByRole("link", { name: "WhatsApp" }).getAttribute("href")).toBe("https://wa.me/543515550100");
+    expect(emailLink.getAttribute("href")).toBe("mailto:ana@example.com");
+    expect(whatsappLink.getAttribute("href")).toBe("https://wa.me/543515550100");
+    expect(propertyLink.getAttribute("href")).toBe("/detailPublisher/property-id");
+    expect(screen.getAllByRole("link")).toEqual([emailLink, whatsappLink, propertyLink]);
 
     await userEvent.setup().click(screen.getByRole("button", { name: "Marcar como vista" }));
     expect(onMarkSeen).toHaveBeenCalledOnce();

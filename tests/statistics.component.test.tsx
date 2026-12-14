@@ -34,7 +34,7 @@ describe("Statistics", () => {
     render(<GeneralStatisticsTab />);
 
     expect(await screen.findByRole("img", { name: "Distribución diaria de vistas" })).toBeTruthy();
-    expect(metricsMock).toHaveBeenCalledWith(30);
+    expect(metricsMock).toHaveBeenCalledWith(30, { includeProperties: false }, expect.any(AbortSignal));
     await user.click(screen.getByRole("tab", { name: "Consultas" }));
     expect(screen.getByRole("img", { name: "Distribución diaria de consultas" })).toBeTruthy();
     await user.tab();
@@ -66,7 +66,7 @@ describe("Statistics", () => {
     await user.keyboard("{Enter}");
     await user.click(await screen.findByRole("option", { name: "Últimos 7 días" }));
 
-    await waitFor(() => expect(metricsMock).toHaveBeenLastCalledWith(7));
+    await waitFor(() => expect(metricsMock).toHaveBeenLastCalledWith(7, { includeProperties: false }, expect.any(AbortSignal)));
   });
 
   it("distingue una tasa sin vistas de una tasa válida de cero", async () => {

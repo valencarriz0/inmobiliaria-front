@@ -1,4 +1,5 @@
-import { apiRequest } from "./api.ts";
+import type { PageParams, Pagination } from "../types/pagination.ts";
+import { apiRequest, queryString } from "./api.ts";
 import { getAuthToken } from "./authStorage.ts";
 import type { StatisticsPeriod } from "../lib/statistics.ts";
 import type { PublicationActivity } from "../types/publisher-property.ts";
@@ -36,6 +37,7 @@ export interface PublisherActivityDay {
 }
 
 export interface PublisherMetrics {
+  pagination?: Pagination;
   period: PublisherMetricsPeriod | null;
   summary: PublisherMetricsSummary;
   mostViewed: { propertyId: string; title: string; views: number } | null;
@@ -45,7 +47,10 @@ export interface PublisherMetrics {
 
 export type PublisherMetricsPeriod = StatisticsPeriod;
 
-export const getPublisherMetrics = (period?: PublisherMetricsPeriod) => {
-  const query = period ? `?period=${period}` : "";
-  return apiRequest<PublisherMetrics>(`/publisher/metrics${query}`, { token: getAuthToken() });
-};
+export function getPublisherMetrics(
+  period?: PublisherMetricsPeriod,
+  filters: PageParams & { includeProperties?: boolean } = {},
+  signal?: AbortSignal,
+) {
+  return apiRequest<PublisherMetrics>(`/publisher/metrics${queryString({ period, ...filters })}`, { token: getAuthToken(), signal });
+}

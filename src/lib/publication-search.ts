@@ -18,7 +18,7 @@ export function updatePublicationSearchParams(current: URLSearchParams, changes:
 export function readPublicationPage(params: URLSearchParams) {
   const value = params.get("page") ?? "";
   const page = Number(value);
-  return /^\d+$/.test(value) && Number.isSafeInteger(page) && page > 0 ? page : 1;
+  return /^\d+$/.test(value) && Number.isSafeInteger(page) && page > 0 && page <= 1_000_000 ? page : 1;
 }
 
 export function readPublicationCategory(params: URLSearchParams): OperationType | "" {

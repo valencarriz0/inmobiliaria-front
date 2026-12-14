@@ -2,6 +2,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, useLocation, useNavigate } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { paginationFor } from "./pagination-fixtures";
 import Activity from "../src/pages/User/Activity";
 import type { SearchAlert } from "../src/types/search-alert";
 
@@ -30,8 +31,8 @@ function renderActivity(path = "/activity") {
 describe("Mi actividad", () => {
   beforeEach(() => {
     vi.resetAllMocks();
-    services.mine.mockResolvedValue([]);
-    services.list.mockResolvedValue({ alerts: [alert] });
+    services.mine.mockResolvedValue({ consultations: [], pagination: paginationFor(0) });
+    services.list.mockResolvedValue({ alerts: [alert], pagination: paginationFor(1) });
   });
 
   it("abre consultas, cambia a alertas y restaura la tab al volver en el historial", async () => {
@@ -52,7 +53,11 @@ describe("Mi actividad", () => {
 
   it("abre alertas desde un acceso directo y conserva la edición y el guardado", async () => {
     const user = userEvent.setup();
-    services.update.mockResolvedValue({ alert: { ...alert, name: "Mi búsqueda actualizada" } });
+    services.update.mockImplementation(async () => {
+      const updated = { ...alert, name: "Mi búsqueda actualizada" };
+      services.list.mockResolvedValue({ alerts: [updated], pagination: paginationFor(1) });
+      return { alert: updated };
+    });
     renderActivity("/activity?tab=alerts");
 
     expect(await screen.findByRole("heading", { name: "Casas en venta" })).toBeTruthy();
@@ -69,16 +74,31 @@ describe("Mi actividad", () => {
 
   it("muestra los filtros, abre las coincidencias y permite pausar una alerta", async () => {
     const user = userEvent.setup();
-    services.deactivate.mockResolvedValue({ alert: { ...alert, isActive: false } });
-    services.activate.mockResolvedValue({ alert });
+    services.deactivate.mockImplementation(async () => {
+      const paused = { ...alert, isActive: false };
+      services.list.mockResolvedValue({ alerts: [paused], pagination: paginationFor(1) });
+      return { alert: paused };
+    });
+    services.activate.mockImplementation(async () => {
+      services.list.mockResolvedValue({ alerts: [alert], pagination: paginationFor(1) });
+      return { alert };
+    });
     renderActivity("/activity?tab=alerts");
 
     expect(await screen.findByRole("heading", { name: "Casas en venta" })).toBeTruthy();
     expect(screen.getByText("Activa").className).toContain("publisher-status");
     expect(screen.getByText("Hasta USD 150.000")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Ver coincidencias" }).getAttribute("href")).toBe("/?operation=sale&type=house&currency=USD&maxPrice=150000");
+    const matches = screen.getByRole("link", { name: "Ver coincidencias" });
+    const moreActions = screen.getByRole("button", { name: "Más acciones para Casas en venta" });
+    expect(matches.getAttribute("href")).toBe("/?operation=sale&type=house&currency=USD&maxPrice=150000");
 
-    await user.click(screen.getByRole("button", { name: "Más acciones para Casas en venta" }));
+    screen.getByRole("button", { name: "Editar" }).focus();
+    await user.tab();
+    expect(document.activeElement).toBe(matches);
+    await user.tab();
+    expect(document.activeElement).toBe(moreActions);
+
+    await user.click(moreActions);
     await user.click(screen.getByRole("menuitem", { name: "Pausar alerta" }));
     expect(services.deactivate).toHaveBeenCalledWith("alert-1");
     expect(await screen.findByText("Pausada")).toBeTruthy();
@@ -90,10 +110,11 @@ describe("Mi actividad", () => {
   });
 
   it("ordena las alertas alfabéticamente y por estado", async () => {
-    services.list.mockResolvedValue({ alerts: [
-      { ...alert, id: "alert-2", name: "Áticos en venta", isActive: false, createdAt: "2026-10-20T12:00:00Z" },
-      alert,
-    ] });
+    const inactive = { ...alert, id: "alert-2", name: "Áticos en venta", isActive: false, createdAt: "2026-10-20T12:00:00Z" };
+    services.list.mockImplementation(async ({ sort }) => ({
+      alerts: sort === "name" ? [inactive, alert] : [alert, inactive],
+      pagination: paginationFor(2),
+    }));
     const user = userEvent.setup();
     renderActivity("/activity?tab=alerts");
 
@@ -103,16 +124,21 @@ describe("Mi actividad", () => {
     sort.focus();
     await user.keyboard("{Enter}");
     await user.click(await screen.findByRole("option", { name: "Nombre de A a Z" }));
+    expect(await screen.findByRole("heading", { name: "Áticos en venta" })).toBeTruthy();
     expect(first()).toBe("Áticos en venta");
+    expect(services.list).toHaveBeenLastCalledWith({ sort: "name", page: 1 }, expect.any(AbortSignal));
     sort.focus();
     await user.keyboard("{Enter}");
     await user.click(await screen.findByRole("option", { name: "Activas primero" }));
+    expect(await screen.findByRole("heading", { name: "Casas en venta" })).toBeTruthy();
     expect(first()).toBe("Casas en venta");
   });
 
   it("confirma la eliminación de una alerta antes de quitarla", async () => {
     const user = userEvent.setup();
-    services.remove.mockResolvedValue(undefined);
+    services.remove.mockImplementation(async () => {
+      services.list.mockResolvedValue({ alerts: [], pagination: paginationFor(0) });
+    });
     renderActivity("/activity?tab=alerts");
     expect(await screen.findByRole("heading", { name: "Casas en venta" })).toBeTruthy();
 

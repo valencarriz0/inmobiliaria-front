@@ -49,33 +49,18 @@ test("admin envía la búsqueda, el orden y la página al listar usuarios", asyn
   assert.equal(request.headers.get("Authorization"), "Bearer admin-token");
 });
 
-test("admin edita los criterios inmobiliarios admitidos sin enviar imágenes", async () => {
-  setAuthToken("admin-token");
-  let request: Request | undefined;
-  globalThis.fetch = async (input, init) => { request = new Request(input, init); return response({ property: { id: "p" } }); };
-  const body = {
-    title: "Departamento céntrico", description: "Actualizado", operationType: "rent" as const, propertyType: "apartment" as const,
-    price: 950, currency: "USD" as const, cityId: "city-id", street: "San Martín", streetNumber: "123", totalArea: 65, rooms: 3,
-    bedrooms: 2, bathrooms: 1, age: null, propertyCondition: "excellent" as const, acceptsPets: true, garage: 1,
-    expenses: 40, taxes: null, commissions: 100, latitude: -31.4, longitude: -64.2,
-    serviceCodes: ["electricity", "water"] as const, amenityCodes: ["balcony"] as const,
-  };
-  await adminService.updateProperty("p", body);
-  assert.equal(request?.url.endsWith("/admin/properties/p"), true);
-  assert.equal(request?.method, "PATCH");
-  assert.deepEqual(await request?.json(), body);
-});
-
-test("admin usa los endpoints de pausa, reactivación, eliminación e historial", async () => {
+test("admin envía motivo y observaciones para pausa y eliminación y consulta el historial", async () => {
   setAuthToken("admin-token");
   const requests: Request[] = [];
   globalThis.fetch = async (input, init) => {
     const request = new Request(input, init); requests.push(request);
     return response(request.url.endsWith("/history") ? { history: [] } : { property: { id: "p" } });
   };
-  await adminService.pauseProperty("p");
+  const pause = { reason: "duplicate" } as const;
+  const remove = { reason: "other", observations: "Detalle de eliminación" } as const;
+  await adminService.pauseProperty("p", pause);
   await adminService.reactivateProperty("p");
-  await adminService.deleteProperty("p");
+  await adminService.deleteProperty("p", remove);
   await adminService.propertyHistory("p");
   assert.deepEqual(requests.map((request) => [new URL(request.url).pathname, request.method]), [
     ["/api/admin/properties/p/pause", "PATCH"],
@@ -83,4 +68,7 @@ test("admin usa los endpoints de pausa, reactivación, eliminación e historial"
     ["/api/admin/properties/p", "DELETE"],
     ["/api/admin/properties/p/history", "GET"],
   ]);
+  assert.deepEqual(await requests[0].json(), pause);
+  assert.equal(requests[1].body, null);
+  assert.deepEqual(await requests[2].json(), remove);
 });

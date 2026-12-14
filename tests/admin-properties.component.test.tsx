@@ -2,13 +2,15 @@ import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { paginationFor } from "./pagination-fixtures";
 import { AdminPropertiesSection } from "../src/pages/Admin/AdminPropertiesSection";
 
 const propertiesMock = vi.hoisted(() => vi.fn());
 const usersMock = vi.hoisted(() => vi.fn());
 const pauseMock = vi.hoisted(() => vi.fn());
+const deleteMock = vi.hoisted(() => vi.fn());
 
-vi.mock("../src/services/adminService", () => ({ adminService: { properties: propertiesMock, users: usersMock, pauseProperty: pauseMock, reactivateProperty: vi.fn(), deleteProperty: vi.fn() } }));
+vi.mock("../src/services/adminService", () => ({ adminService: { properties: propertiesMock, users: usersMock, pauseProperty: pauseMock, reactivateProperty: vi.fn(), deleteProperty: deleteMock } }));
 vi.mock("../src/services/locationService", () => ({
   searchLocations: vi.fn(async () => ({ locations: [{ id: "8f891fa6-c31a-4082-b32f-e2d306d19a9d", name: "Córdoba", type: "province" }] })),
   getProvinces: vi.fn(async () => ({ provinces: [{ id: "8f891fa6-c31a-4082-b32f-e2d306d19a9d", name: "Córdoba" }] })),
@@ -22,7 +24,7 @@ describe("AdminPropertiesSection", () => {
 
   it("muestra la actividad, el publicador y la ubicación junto al acceso al detalle y las acciones", async () => {
     const deleted = { ...property, id: "p2", title: "Casa eliminada", publicationStatus: "deleted", images: [], city: null, province: null, publisher: null, activity: { views: 0, consultations: 0 } };
-    propertiesMock.mockResolvedValue({ properties: [property, deleted], pagination: {} });
+    propertiesMock.mockResolvedValue({ properties: [property, deleted], pagination: paginationFor(2) });
     usersMock.mockResolvedValue({ users: [{ id: "publisher-1", firstName: "Ana", lastName: "Publica" }], pagination: {} });
     const { container } = render(<MemoryRouter><AdminPropertiesSection /></MemoryRouter>);
 
@@ -32,11 +34,13 @@ describe("AdminPropertiesSection", () => {
     const detailLink = activeCard.getByRole("link", { name: "Departamento céntrico" });
     const actions = activeCard.getByRole("button", { name: "Acciones para Departamento céntrico" });
     expect(detailLink.getAttribute("href")).toBe("/admin/properties/p1");
+    expect(activeCard.getByRole("link", { name: "Ver detalle de Departamento céntrico" }).getAttribute("href")).toBe("/admin/properties/p1");
     expect(activeCard.getByText("Vistas").textContent).toContain("Vistas 26");
     expect(activeCard.getByText("Consultas").textContent).toContain("Consultas 4");
     expect(activeCard.getByText("Inmobiliaria Centro")).toBeTruthy();
     expect(activeCard.getByText("Villa Allende, Córdoba")).toBeTruthy();
     expect(deletedCard.getByRole("link", { name: "Casa eliminada" }).getAttribute("href")).toBe("/admin/properties/p2");
+    expect(deletedCard.getByRole("link", { name: "Ver detalle de Casa eliminada" }).getAttribute("href")).toBe("/admin/properties/p2");
     expect(deletedCard.getByText("Vistas").textContent).toContain("Vistas 0");
     expect(deletedCard.getByText("Consultas").textContent).toContain("Consultas 0");
     expect(deletedCard.getByText("No informado")).toBeTruthy();
@@ -50,7 +54,7 @@ describe("AdminPropertiesSection", () => {
   });
 
   it("muestra el error del servicio y permite reintentar", async () => {
-    propertiesMock.mockRejectedValueOnce(new Error("No se pudo cargar publicaciones")).mockResolvedValueOnce({ properties: [], pagination: {} });
+    propertiesMock.mockRejectedValueOnce(new Error("No se pudo cargar publicaciones")).mockResolvedValueOnce({ properties: [], pagination: paginationFor(0) });
     usersMock.mockResolvedValue({ users: [], pagination: {} });
     render(<MemoryRouter><AdminPropertiesSection /></MemoryRouter>);
 
@@ -60,19 +64,57 @@ describe("AdminPropertiesSection", () => {
   });
 
   it("permite pausar desde el menú y actualiza el listado", async () => {
-    propertiesMock.mockResolvedValue({ properties: [property], pagination: {} });
-    usersMock.mockResolvedValue({ users: [], pagination: {} });
-    pauseMock.mockResolvedValue({ property: { ...property, publicationStatus: "paused" } });
+    const paused = { ...property, publicationStatus: "paused" };
+    propertiesMock.mockResolvedValueOnce({ properties: [property], pagination: paginationFor(1) })
+      .mockResolvedValueOnce({ properties: [paused], pagination: paginationFor(1) });
+    usersMock.mockResolvedValue({ users: [], pagination: paginationFor(0) });
+    pauseMock.mockResolvedValue({ property: paused });
+    const user = userEvent.setup();
     render(<MemoryRouter><AdminPropertiesSection /></MemoryRouter>);
 
     await screen.findByText("Departamento céntrico");
-    await userEvent.setup().click(screen.getByRole("button", { name: "Acciones para Departamento céntrico" }));
-    await userEvent.setup().click(screen.getByRole("menuitem", { name: "Pausar" }));
-    await userEvent.setup().click(screen.getByRole("button", { name: "Confirmar" }));
+    await user.click(screen.getByRole("button", { name: "Acciones para Departamento céntrico" }));
+    await user.click(screen.getByRole("menuitem", { name: "Pausar" }));
+    screen.getByRole("combobox", { name: "Motivo" }).focus();
+    await user.keyboard("{Enter}");
+    await user.click(await screen.findByRole("option", { name: "Publicación duplicada" }));
+    await user.click(screen.getByRole("button", { name: "Confirmar" }));
 
-    await waitFor(() => expect(pauseMock).toHaveBeenCalledWith("p1"));
+    await waitFor(() => expect(pauseMock).toHaveBeenCalledWith("p1", { reason: "duplicate" }));
     expect(await screen.findByText("Pausada")).toBeTruthy();
-    expect(propertiesMock).toHaveBeenCalledTimes(1);
+    expect(propertiesMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("exige observaciones para Otro motivo y conserva los datos al fallar la eliminación", async () => {
+    propertiesMock.mockResolvedValueOnce({ properties: [property], pagination: paginationFor(1) })
+      .mockResolvedValueOnce({ properties: [], pagination: paginationFor(0) });
+    deleteMock.mockRejectedValueOnce(new Error("Sin conexión")).mockResolvedValueOnce({ property });
+    const user = userEvent.setup();
+    render(<MemoryRouter><AdminPropertiesSection /></MemoryRouter>);
+
+    await user.click(await screen.findByRole("button", { name: "Acciones para Departamento céntrico" }));
+    await user.click(screen.getByRole("menuitem", { name: "Eliminar" }));
+    const dialog = within(await screen.findByRole("alertdialog", { name: "Eliminar publicación" }));
+    const confirm = dialog.getByRole("button", { name: "Confirmar" });
+    expect(confirm).toHaveProperty("disabled", true);
+    dialog.getByRole("combobox", { name: "Motivo" }).focus();
+    await user.keyboard("{Enter}");
+    expect((await screen.findAllByRole("option")).map(({ textContent }) => textContent)).toEqual([
+      "Información incorrecta o desactualizada", "Contenido inapropiado", "Publicación duplicada", "Otro motivo",
+    ]);
+    await user.click(screen.getByRole("option", { name: "Otro motivo" }));
+    const observations = dialog.getByRole("textbox", { name: /Observaciones adicionales/ });
+    expect(observations).toHaveProperty("required", true);
+    await user.type(observations, "   ");
+    expect(confirm).toHaveProperty("disabled", true);
+    await user.type(observations, "Motivo informado.");
+    await user.click(confirm);
+    expect(await dialog.findByText("Sin conexión")).toBeTruthy();
+    expect(observations).toHaveProperty("value", "   Motivo informado.");
+    await user.click(confirm);
+    expect(await screen.findByText("No hay publicaciones que coincidan con la búsqueda.")).toBeTruthy();
+    expect(deleteMock).toHaveBeenCalledTimes(2);
+    expect(deleteMock).toHaveBeenLastCalledWith("p1", { reason: "other", observations: "Motivo informado." });
   });
 
   it("aplica los filtros al seleccionarlos y conserva los criterios al paginar", async () => {

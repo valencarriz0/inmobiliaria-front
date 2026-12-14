@@ -1,7 +1,7 @@
 import ManagedPropertyDetail from "../../components/ManagedPropertyDetail";
 import PropertyConsultations from "../../components/PropertyConsultations";
 import PublicationActionsMenu from "../../components/PublicationActionsMenu";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { Button } from "../../components/ui/button";
 import {
   AlertDialog,
@@ -18,8 +18,7 @@ import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useProperty } from "../../hooks/use-property";
 import { publisherPropertyService } from "../../services/publisherPropertyService";
 import { FieldError } from "../../components/ui/field-error";
-import type { PublicationActivity, PublisherProperty } from "../../types/publisher-property";
-import { getPublisherMetrics } from "../../services/publisherMetricsService";
+import type { PublisherProperty } from "../../types/publisher-property";
 import { publicationListPath } from "../../lib/publication-search";
 import PropertyChangeHistory from "../../components/PropertyChangeHistory";
 import { ManagedPropertyDetailSkeleton } from "../../components/LoadingSkeletons";
@@ -56,17 +55,6 @@ function PublisherPropertyDetail({ property, refresh, backTo }: { property: Publ
   const [actionError, setActionError] = useState<string>();
   const inFlight = useRef(false);
   const actionsTrigger = useRef<HTMLButtonElement>(null);
-
-  const [activity, setActivity] = useState<PublicationActivity | "loading" | undefined>("loading");
-  useEffect(() => {
-    let active = true;
-    void getPublisherMetrics().then((result) => {
-      if (active) setActivity(result.properties.find((item) => item.propertyId === property.id));
-    }).catch(() => {
-      if (active) setActivity(undefined);
-    });
-    return () => { active = false; };
-  }, [property.id]);
 
   const runAction = async (action: "pause" | "reactivate" | "delete") => {
     if (inFlight.current) return;
@@ -108,13 +96,14 @@ function PublisherPropertyDetail({ property, refresh, backTo }: { property: Publ
         property={property}
         backTo={backTo}
         statisticsTo="/dashboard?tab=stats"
-        activity={activity}
+        activity={property.activity ?? undefined}
         activityPanels={<>
           <PropertyConsultations propertyId={property.id} />
-          <PropertyChangeHistory propertyId={property.id} />
+          <PropertyChangeHistory propertyId={property.id} version={property.updatedAt} />
         </>}
         actionsBusy={saving}
         actionFeedback={<>
+          {property.pausedByAdmin && <p className="text-sm text-muted-foreground">Solo un administrador puede reactivar esta publicación.</p>}
           {!deleteOpen && !pauseOpen && <FieldError>{actionError}</FieldError>}
           {saving && <p role="status" className="mt-1.5 text-sm">Guardando cambios...</p>}
         </>}
@@ -124,7 +113,7 @@ function PublisherPropertyDetail({ property, refresh, backTo }: { property: Publ
             disabled={saving}
             triggerRef={actionsTrigger}
             onEdit={() => navigate(`/editProperty/${property.id}`, { state })}
-            onStatusChange={toggleStatus}
+            onStatusChange={property.pausedByAdmin ? undefined : toggleStatus}
             onDelete={() => { setActionError(undefined); setDeleteOpen(true); }}
           />
         }

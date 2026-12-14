@@ -2,6 +2,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { paginationFor } from "./pagination-fixtures";
 import NotificationsMenu from "../src/components/NotificationsMenu";
 
 const useAuthMock = vi.hoisted(() => vi.fn());
@@ -35,16 +36,16 @@ const notification = {
 describe("NotificationsMenu del administrador", () => {
   afterEach(() => vi.clearAllMocks());
 
-  it("recarga al abrir y marca como leída una solicitud antes de ir al panel", async () => {
+  it("reutiliza la página recién cargada al abrir y marca como leída una solicitud antes de ir al panel", async () => {
     useAuthMock.mockReturnValue({ user: { id: "admin-1", role: "admin" } });
-    listMock.mockResolvedValue({ notifications: [notification], unreadCount: 1 });
+    listMock.mockResolvedValue({ notifications: [notification], unreadCount: 1, pagination: paginationFor(1, 1, 8) });
     readMock.mockResolvedValue({ notification: { ...notification, readAt: "2026-10-21T11:00:00.000Z" } });
     const user = userEvent.setup();
 
     render(<MemoryRouter><NotificationsMenu /></MemoryRouter>);
     expect(await screen.findByRole("button", { name: "Notificaciones: 1 sin leer" })).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Notificaciones: 1 sin leer" }));
-    await waitFor(() => expect(listMock).toHaveBeenCalledTimes(2));
+    expect(listMock).toHaveBeenCalledOnce();
     await user.click(await screen.findByRole("menuitem", { name: /Nueva solicitud de publicador/ }));
 
     await waitFor(() => expect(readMock).toHaveBeenCalledWith("notification-1"));
@@ -59,15 +60,38 @@ it("actualiza el rol de la sesión al recibir el aviso de retiro y abre el perfi
     ...notification, type: "publishing_revoked", title: "Permisos de publicación retirados",
     message: "Tu cuenta ahora es de interesado.", publisherApplicationId: null,
   };
-  listMock.mockResolvedValue({ notifications: [revocation], unreadCount: 1 });
+  listMock.mockResolvedValue({ notifications: [revocation], unreadCount: 9, pagination: paginationFor(9, 1, 8), latestPermissionChange: "publishing_revoked" });
   readMock.mockResolvedValue({ notification: revocation });
   const user = userEvent.setup();
   render(<MemoryRouter><NotificationsMenu /></MemoryRouter>);
 
-  const menu = await screen.findByRole("button", { name: "Notificaciones: 1 sin leer" });
+  const menu = await screen.findByRole("button", { name: "Notificaciones: 9 sin leer" });
   expect(refreshUser).toHaveBeenCalled();
   await user.click(menu);
   await user.click(await screen.findByRole("menuitem", { name: /Permisos de publicación retirados/ }));
   await waitFor(() => expect(navigateMock).toHaveBeenCalledWith("/profile"));
   expect(readMock).toHaveBeenCalledWith(revocation.id);
+});
+
+it("pagina las notificaciones con el teclado y conserva el contador global", async () => {
+  useAuthMock.mockReturnValue({ user: { id: "admin-1", role: "admin" } });
+  listMock.mockImplementation(async ({ page }) => ({
+    notifications: [{ ...notification, title: page === 1 ? "Aviso reciente" : "Aviso anterior" }],
+    pagination: paginationFor(9, page, 8), unreadCount: 9,
+  }));
+  const user = userEvent.setup();
+  render(<MemoryRouter><NotificationsMenu /></MemoryRouter>);
+  const trigger = await screen.findByRole("button", { name: "Notificaciones: 9 sin leer" });
+  trigger.focus();
+  await user.keyboard("{Enter}");
+  expect(await screen.findByText("Aviso reciente")).toBeTruthy();
+  expect(screen.getByText("Página 1 de 2")).toBeTruthy();
+  screen.getByRole("menuitem", { name: "Siguiente" }).focus();
+  await user.keyboard("{Enter}");
+  expect(await screen.findByText("Aviso anterior")).toBeTruthy();
+  expect(screen.getByText("Página 2 de 2")).toBeTruthy();
+  expect(screen.getByRole("menuitem", { name: "Siguiente" }).getAttribute("aria-disabled")).toBe("true");
+  expect(listMock).toHaveBeenLastCalledWith({ page: 2 }, expect.any(AbortSignal));
+  await user.keyboard("{Escape}");
+  expect(screen.getByRole("button", { name: "Notificaciones: 9 sin leer" })).toBeTruthy();
 });

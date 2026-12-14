@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { ArrowRight, Clock3, MessageCircle, UserRoundPlus } from "lucide-react";
 import { Link } from "react-router-dom";
 import {
@@ -6,10 +6,12 @@ import {
 } from "../../components/statistics/StatisticsComponents";
 import { Button } from "../../components/ui/button";
 import { Skeleton, SkeletonStatus } from "../../components/ui/skeleton";
+import { usePageRequest } from "../../hooks/use-page-request";
+import PaginationControls from "../../components/PaginationControls";
 import SortControl from "../../components/SortControl";
 import { compareRateChange, formatMetricRate, type StatisticsPeriod } from "../../lib/statistics";
 import { adminService } from "../../services/adminService";
-import type { AdminCityConsultations, AdminStatistics } from "../../types/admin";
+import type { AdminStatistics } from "../../types/admin";
 import { AdminPendingRequestsChart } from "./AdminPendingRequestsChart";
 import "./AdminStatisticsSection.css";
 
@@ -21,21 +23,32 @@ function formatRate(rate: number | null) {
   return rate === null ? "Sin datos" : `${formatMetricRate(rate)}%`;
 }
 
-function CityConsultations({ cities, sort, onSort }: { cities: AdminCityConsultations[]; sort: CitySort; onSort: (sort: CitySort) => void }) {
-  const cityNameCounts = new Map<string, number>();
-  for (const { city } of cities) cityNameCounts.set(city, (cityNameCounts.get(city) ?? 0) + 1);
-  const sortedCities = [...cities].sort((first, second) => {
-    const byName = first.city.localeCompare(second.city, "es-AR") || first.province.localeCompare(second.province, "es-AR");
-    if (sort === "consulted") return second.consulted - first.consulted || byName;
-    if (sort === "rate") return second.rate - first.rate || byName;
-    return byName;
+function CityConsultations({ initial, period, sort, onSort }: {
+  initial: AdminStatistics;
+  period: StatisticsPeriod;
+  sort: CitySort;
+  onSort: (sort: CitySort) => void;
+}) {
+  const [page, setPage] = useState(1);
+  const [hasChanged, setHasChanged] = useState(false);
+  const load = useCallback((signal: AbortSignal) => adminService.cityStatistics(period, { page, sort }, signal), [period, page, sort]);
+  const { data, loading, error, refresh } = usePageRequest(load, {
+    page, onPageChange: setPage, enabled: hasChanged, errorMessage: "No se pudieron cargar las estadísticas por ciudad.",
   });
+  const result = hasChanged ? data : initial;
+  const cities = result?.cities ?? [];
 
   return <StatisticsPanel className="admin-statistics-cities" aria-labelledby="admin-statistics-cities-title">
     <StatisticsPanelHeading title="Publicaciones con consultas por ciudad" titleId="admin-statistics-cities-title" className="flex flex-wrap items-center justify-between gap-3">
-      {cities.length > 0 && <SortControl label="Ordenar estadísticas por ciudad" value={sort} options={citySortOptions} onChange={onSort} />}
+      {initial.pagination.total > 0 && <SortControl label="Ordenar estadísticas por ciudad" value={sort} options={citySortOptions} onChange={(value) => {
+        onSort(value);
+        setPage(1);
+        setHasChanged(true);
+      }} />}
     </StatisticsPanelHeading>
-    <div className="admin-statistics-table-scroll">
+    {loading ? <SkeletonStatus label="Cargando estadísticas por ciudad..."><Skeleton className="h-32" /></SkeletonStatus>
+      : error ? <StatisticsError message={error} onRetry={refresh} />
+      : <div className="admin-statistics-table-scroll">
       <table aria-labelledby="admin-statistics-cities-title">
         <thead><tr>
           <th scope="col">Ciudad</th>
@@ -45,8 +58,8 @@ function CityConsultations({ cities, sort, onSort }: { cities: AdminCityConsulta
         </tr></thead>
         <tbody>
           {cities.length === 0 && <tr><td colSpan={4} className="admin-statistics-empty">No hubo publicaciones con vistas en este período.</td></tr>}
-          {sortedCities.map(({ cityId, city, province, viewed, consulted, rate }) => <tr key={cityId}>
-            <th scope="row">{cityNameCounts.get(city) === 1 ? city : `${city}, ${province}`}</th>
+          {cities.map(({ cityId, label, viewed, consulted, rate }) => <tr key={cityId}>
+            <th scope="row">{label}</th>
             <td>{number.format(viewed)}</td>
             <td>{number.format(consulted)}</td>
             <td><div className="admin-statistics-city-rate">
@@ -56,7 +69,11 @@ function CityConsultations({ cities, sort, onSort }: { cities: AdminCityConsulta
           </tr>)}
         </tbody>
       </table>
-    </div>
+    </div>}
+    {result && <PaginationControls label="Paginación de estadísticas por ciudad" page={page} totalPages={result.pagination.totalPages} onPageChange={(value) => {
+      setPage(value);
+      setHasChanged(true);
+    }} />}
   </StatisticsPanel>;
 }
 
@@ -93,7 +110,7 @@ function StatisticsContent({ statistics }: { statistics: AdminStatistics }) {
 }
 
 export function AdminStatisticsSection() {
-  const [period, setPeriod] = useState<StatisticsPeriod>(30);
+  const [{ period, initialSort }, setCriteria] = useState<{ period: StatisticsPeriod; initialSort: CitySort }>({ period: 30, initialSort: "name" });
   const [citySort, setCitySort] = useState<CitySort>("name");
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<{ data: AdminStatistics } | { error: string }>();
@@ -101,17 +118,17 @@ export function AdminStatisticsSection() {
   useEffect(() => {
     const request = new AbortController();
     const { signal } = request;
-    void adminService.statistics(period, signal)
+    void adminService.statistics(period, signal, initialSort)
       .then((data) => { if (!signal.aborted) setResult({ data }); })
       .catch((reason: unknown) => {
         if (!signal.aborted) setResult({ error: reason instanceof Error ? reason.message : "No se pudieron cargar las estadísticas." });
       });
     return () => request.abort();
-  }, [period, attempt]);
+  }, [period, initialSort, attempt]);
 
   return <section className="statistics-dashboard" aria-labelledby="admin-statistics-title">
     <StatisticsHeader title="Estadísticas de administración" titleId="admin-statistics-title" period={period}
-      onPeriodChange={(value) => { setResult(undefined); setPeriod(value); }} />
+      onPeriodChange={(value) => { setResult(undefined); setCriteria({ period: value, initialSort: citySort }); }} />
     {!result ? <SkeletonStatus label="Cargando estadísticas...">
       <div className="statistics-grid">
         <StatisticsPanel as="div" className="space-y-4">
@@ -125,7 +142,7 @@ export function AdminStatisticsSection() {
       <StatisticsError message={result.error} onRetry={() => { setResult(undefined); setAttempt((previous) => previous + 1); }} />
     ) : <>
       <StatisticsContent statistics={result.data} />
-      <CityConsultations cities={result.data.cities} sort={citySort} onSort={setCitySort} />
+      <CityConsultations key={period} initial={result.data} period={period} sort={citySort} onSort={setCitySort} />
     </>}
   </section>;
 }

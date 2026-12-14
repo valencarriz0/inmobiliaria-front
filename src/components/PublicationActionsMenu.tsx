@@ -6,10 +6,10 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 
 interface PublicationActionsMenuProps {
   status: PublicationStatus;
-  disabled: boolean;
+  disabled?: boolean;
   triggerRef: Ref<HTMLButtonElement>;
-  onEdit: () => void;
-  onStatusChange: () => void;
+  onEdit?: () => void;
+  onStatusChange?: () => void;
   onDelete: () => void;
 }
 
@@ -22,7 +22,13 @@ export default function PublicationActionsMenu({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button ref={triggerRef} type="button" variant="outline" size="sm" disabled={disabled}>
+        <Button
+          ref={triggerRef}
+          type="button"
+          size="sm"
+          disabled={disabled}
+          className="bg-tertiary font-semibold text-tertiary-foreground hover:bg-tertiary/90 focus-visible:ring-foreground/60"
+        >
           Acciones <ChevronDown className="size-3.5" aria-hidden="true" />
         </Button>
       </DropdownMenuTrigger>
@@ -36,14 +42,14 @@ export default function PublicationActionsMenu({
           action?.();
         }}
       >
-        <DropdownMenuItem onSelect={() => { selection.current = onEdit; }}>
+        {onEdit && <DropdownMenuItem onSelect={() => { selection.current = onEdit; }}>
           <Pencil aria-hidden="true" /> Editar publicación
-        </DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => { selection.current = onStatusChange; }}>
+        </DropdownMenuItem>}
+        {onStatusChange && <DropdownMenuItem onSelect={() => { selection.current = onStatusChange; }}>
           {status === "active"
             ? <><Pause aria-hidden="true" /> Pausar publicación</>
             : <><Play aria-hidden="true" /> Reactivar publicación</>}
-        </DropdownMenuItem>
+        </DropdownMenuItem>}
         <DropdownMenuItem variant="destructive" onSelect={() => { selection.current = onDelete; }}>
           <Trash2 aria-hidden="true" /> Eliminar publicación
         </DropdownMenuItem>

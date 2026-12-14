@@ -1,8 +1,10 @@
-import type { Currency, OperationType, PropertyCondition, PropertyType } from "./property";
+import type { Pagination } from "./pagination.ts";
+import type { Currency, OperationType, PropertyType, PublicationStatus } from "./property";
 import type { StatisticsPeriod } from "../lib/statistics";
+import type { PropertyModerationReason } from "../constants/property-moderation";
 import type { PublicationActivity, PublisherPropertyDto, PropertyHistoryEntry } from "./publisher-property";
 import type { AuthUser, PublisherProfile } from "./user";
-export interface Pagination { page: number; limit: number; total: number; totalPages: number; }
+export type { Pagination } from "./pagination.ts";
 export type AdminUser = AuthUser;
 export interface AdminListedUser extends AdminUser {
   publisherProfile: Omit<PublisherProfile, "taxId"> | null;
@@ -21,6 +23,7 @@ export interface AdminUserFilters {
 }
 export type AdminUserDetail = Omit<AdminListedUser, "publisherProfile"> & { publisherProfile: PublisherProfile | null };
 export interface AdminUserDetailResponse {
+  pagination: Pagination;
   user: AdminUserDetail;
   publisherStats: {
     activeProperties: number;
@@ -56,10 +59,19 @@ export type AdminUserHistoryEntry = {
   | { action: "disabled" | "reactivated" | "password_reset_requested"; details: null }
   | { action: "correction_requested"; details: ProfileCorrectionRequest | null }
   | { action: "publishing_revoked"; details: (Omit<PublisherRevocationRequest, "reason"> & { reason: PublisherRevocationReason | "user_request" }) | null }
+  | { action: "publisher_application_rejected"; details: { rejectionReason: string | null } }
 );
-export interface AdminProperty extends PublisherPropertyDto { publisherId: string; operationType: OperationType; currency: Currency; publicationStatus: "active" | "paused" | "deleted"; }
+export interface AdminProperty extends AdminPropertyState {
+  publisherId: string;
+  publisher: PublisherPropertyDto["publisher"];
+  publisherCanPublish: boolean;
+}
 export interface AdminListedProperty extends AdminProperty { activity?: PublicationActivity; }
-export type AdminUpdatedProperty = Omit<AdminProperty, "publisherId" | "publisher">;
+export type AdminPropertyState = Omit<PublisherPropertyDto, "publisher"> & {
+  operationType: OperationType;
+  currency: Currency;
+  publicationStatus: PublicationStatus;
+};
 export interface AdminPropertyDetailResponse {
   property: AdminProperty;
   activity?: PublicationActivity;
@@ -74,31 +86,9 @@ export interface AdminPublicationFilters {
   cityId: string;
   provinceId: string;
 }
-export interface AdminPropertyUpdate {
-  title?: string;
-  description?: string;
-  operationType?: OperationType;
-  propertyType?: PropertyType;
-  price?: number | string;
-  currency?: Currency;
-  cityId?: string;
-  street?: string | null;
-  streetNumber?: string | null;
-  totalArea?: number;
-  rooms?: number;
-  bedrooms?: number | null;
-  bathrooms?: number | null;
-  age?: number | null;
-  propertyCondition?: PropertyCondition | null;
-  acceptsPets?: boolean | null;
-  garage?: number | null;
-  expenses?: number | null;
-  taxes?: number | null;
-  commissions?: number | null;
-  latitude?: number | null;
-  longitude?: number | null;
-  serviceCodes?: readonly string[];
-  amenityCodes?: readonly string[];
+export interface AdminPropertyModeration {
+  reason: PropertyModerationReason;
+  observations?: string;
 }
 export type { PropertyHistoryEntry };
 
@@ -111,6 +101,7 @@ export interface AdminPendingRequestsCut {
 }
 
 export interface AdminCityConsultations {
+  label: string;
   cityId: string;
   city: string;
   province: string;
@@ -120,6 +111,7 @@ export interface AdminCityConsultations {
 }
 
 export interface AdminStatistics {
+  pagination: Pagination;
   pendingRequests: AdminPendingRequestsCut[];
   publisherActivation: { evaluated: number; published: number; rate: number | null; change: number | null };
   consultations: { viewed: number; consulted: number; rate: number | null; change: number | null };

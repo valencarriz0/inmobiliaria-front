@@ -1,11 +1,15 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { Bell, MoreVertical, Pause, Pencil, Play, Search, Trash2 } from "lucide-react";
 import ActivityCard from "../../components/ActivityCard";
 import PropertyLocationCombobox from "../../components/PropertyLocationCombobox";
 import { CardListSkeleton } from "../../components/LoadingSkeletons";
+import PaginationControls from "../../components/PaginationControls";
+import { usePageRequest } from "../../hooks/use-page-request";
+import { notifyNotificationsUpdated } from "../../lib/notification";
 import SortControl from "../../components/SortControl";
 import { Button } from "../../components/ui/button";
+import { accentOutlineButtonClass } from "../../components/ui/button-variants";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "../../components/ui/alert-dialog";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../../components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../../components/ui/dropdown-menu";
@@ -148,45 +152,28 @@ function Editor({ alert, close, saved }: { alert: SearchAlert | null; close: () 
   </Dialog>;
 }
 export default function SearchAlerts() {
-  const [alerts, setAlerts] = useState<SearchAlert[]>([]);
+  const [page, setPage] = useState(1);
   const [sort, setSort] = useState<AlertSort>("recent");
   const [editing, setEditing] = useState<SearchAlert | null>(null);
   const [deleting, setDeleting] = useState<SearchAlert | null>(null);
   const [deletingInProgress, setDeletingInProgress] = useState(false);
   const [deleteError, setDeleteError] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
   const [notice, setNotice] = useState<{ message: string; isError: boolean } | null>(null);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
-  const [retry, setRetry] = useState(0);
-
-  const sortedAlerts = [...alerts].sort((first, second) => {
-    const byRecent = Date.parse(second.createdAt) - Date.parse(first.createdAt);
-    if (sort === "active") return Number(second.isActive) - Number(first.isActive) || byRecent;
-    if (sort === "name") return (first.name || defaultAlertName).localeCompare(second.name || defaultAlertName, "es-AR") || byRecent;
-    return byRecent;
+  const load = useCallback((signal: AbortSignal) => searchAlertService.list({ page, sort }, signal), [page, sort]);
+  const { data, previousData, loading, error, refresh } = usePageRequest(load, {
+    page, onPageChange: setPage, errorMessage: "No se pudieron cargar tus alertas.",
   });
-
-  useEffect(() => {
-    let active = true;
-    setLoading(true);
-    setError("");
-    void searchAlertService.list()
-      .then((result) => { if (active) setAlerts(result.alerts); })
-      .catch(() => { if (active) setError("No se pudieron cargar tus alertas."); })
-      .finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
-  }, [retry]);
+  const alerts = data?.alerts ?? [];
 
   const toggleActive = async (alert: SearchAlert) => {
     if (updatingId) return;
     setUpdatingId(alert.id);
     setNotice(null);
     try {
-      const result = alert.isActive
-        ? await searchAlertService.deactivate(alert.id)
-        : await searchAlertService.activate(alert.id);
-      setAlerts((items) => items.map((item) => item.id === alert.id ? result.alert : item));
+      if (alert.isActive) await searchAlertService.deactivate(alert.id);
+      else await searchAlertService.activate(alert.id);
+      refresh();
       setNotice({ message: alert.isActive ? "Alerta pausada correctamente." : "Alerta reactivada correctamente.", isError: false });
     } catch {
       setNotice({ message: "No se pudo cambiar el estado de la alerta. Intentá nuevamente.", isError: true });
@@ -201,7 +188,8 @@ export default function SearchAlerts() {
     setDeleteError("");
     try {
       await searchAlertService.remove(deleting.id);
-      setAlerts((items) => items.filter((item) => item.id !== deleting.id));
+      refresh();
+      notifyNotificationsUpdated();
       setDeleting(null);
       setNotice({ message: "Alerta eliminada correctamente.", isError: false });
     } catch {
@@ -218,17 +206,17 @@ export default function SearchAlerts() {
           <h1>Mis alertas</h1>
           <p>Administrá los criterios de las propiedades que querés recibir</p>
         </div>
-        {!loading && !error && alerts.length > 0 && <SortControl label="Ordenar alertas" value={sort} options={sortOptions} onChange={setSort} />}
+        {Boolean((data ?? previousData)?.pagination.total) && <SortControl label="Ordenar alertas" value={sort} options={sortOptions} onChange={(value) => { setSort(value); setPage(1); }} />}
       </div>
       {notice && <p role={notice.isError ? "alert" : "status"} className="mb-4 text-sm text-foreground">{notice.message}</p>}
       {loading ? <CardListSkeleton label="Cargando alertas..." variant="alerts" count={2} /> : error ? (
         <div className="publisher-empty-state publisher-consultation-error" role="alert">
           <span>{error}</span>
-          <button type="button" onClick={() => setRetry((value) => value + 1)}>Reintentar</button>
+          <button type="button" onClick={refresh}>Reintentar</button>
         </div>
       ) : alerts.length ? (
         <div className="grid content-start gap-4">
-          {sortedAlerts.map((alert) => {
+          {alerts.map((alert) => {
             const price = alertPriceLabel(alert);
             const criteriaParts = [
               alert.operationType && OPERATION_TYPES[alert.operationType],
@@ -246,12 +234,12 @@ export default function SearchAlerts() {
                 {price && <p className="mt-3 text-sm font-medium text-foreground">{price}</p>}
               </>}
               status={<span className={`publisher-status ${alert.isActive ? "is-active" : "is-paused"}`}>{alert.isActive ? "Activa" : "Pausada"}</span>}
-              actions={<>
-                <Button asChild>
-                  <Link to={alertSearchPath(alert)}><Search className="size-4" aria-hidden="true" /> Ver coincidencias</Link>
-                </Button>
-                <div className="ml-auto flex items-center gap-1">
+              actions={
+                <div className="ml-auto flex flex-wrap items-center justify-end gap-1">
                   <Button type="button" variant="ghost" className="text-sm font-medium text-foreground" onClick={() => setEditing(alert)}><Pencil className="size-4" aria-hidden="true" /> Editar</Button>
+                  <Button asChild variant="outline" size="sm" className={accentOutlineButtonClass}>
+                    <Link to={alertSearchPath(alert)}><Search className="size-4" aria-hidden="true" /> Ver coincidencias</Link>
+                  </Button>
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
                       <Button type="button" variant="ghost" size="icon" aria-label={`Más acciones para ${alert.name || defaultAlertName}`} disabled={Boolean(updatingId)}><MoreVertical className="size-4" aria-hidden="true" /></Button>
@@ -264,7 +252,7 @@ export default function SearchAlerts() {
                     </DropdownMenuContent>
                   </DropdownMenu>
                 </div>
-              </>}
+              }
             />;
           })}
         </div>
@@ -276,12 +264,13 @@ export default function SearchAlerts() {
           <Button asChild className="mt-1.5"><Link to="/">Explorar propiedades</Link></Button>
         </div>
       )}
+      {data && <PaginationControls label="Paginación de alertas" page={page} totalPages={data.pagination.totalPages} onPageChange={setPage} />}
     </section>
     <Editor
       alert={editing}
       close={() => setEditing(null)}
-      saved={(updated) => {
-        setAlerts((items) => items.map((item) => item.id === updated.id ? updated : item));
+      saved={() => {
+        refresh();
         setNotice({ message: "Alerta actualizada correctamente.", isError: false });
       }}
     />

@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useState, type FormEvent } from "react";
 import { Building2, Check, IdCard, Mail, Phone, UserRound, X } from "lucide-react";
 import ActivityCard from "../../components/ActivityCard";
 import { CardListSkeleton } from "../../components/LoadingSkeletons";
+import PaginationControls from "../../components/PaginationControls";
+import { usePageRequest } from "../../hooks/use-page-request";
 import SortControl from "../../components/SortControl";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "../../components/ui/alert-dialog";
 import { Button } from "../../components/ui/button";
@@ -27,53 +29,33 @@ function initials(item: PublisherApplicationWithApplicant) {
 export function AdminApplicationsSection() {
   const [status, setStatus] = useState<PublisherApplicationStatusFilter>("all");
   const [sort, setSort] = useState<ApplicationSort>("oldest");
-  const [applications, setApplications] = useState<PublisherApplicationWithApplicant[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [reloadKey, setReloadKey] = useState(0);
-  const [error, setError] = useState("");
+  const [page, setPage] = useState(1);
+  const [actionError, setActionError] = useState("");
   const [notice, setNotice] = useState("");
   const [resolving, setResolving] = useState<string | null>(null);
   const [approving, setApproving] = useState<PublisherApplicationWithApplicant | null>(null);
   const [rejecting, setRejecting] = useState<PublisherApplicationWithApplicant | null>(null);
   const [reason, setReason] = useState("");
 
-  const sortedApplications = [...applications].sort((first, second) => {
-    const byOldest = Date.parse(first.createdAt) - Date.parse(second.createdAt);
-    return sort === "oldest" ? byOldest : -byOldest;
+  const load = useCallback((signal: AbortSignal) =>
+    getAdminPublisherApplications(status, signal, { sort, page }), [status, sort, page]);
+  const { data, previousData, loading, error, refresh } = usePageRequest(load, {
+    page, onPageChange: setPage, errorMessage: "No se pudieron cargar las solicitudes.",
   });
-
-  const load = useCallback(async (signal: AbortSignal) => {
-    setLoading(true);
-    setError("");
-    try {
-      const result = await getAdminPublisherApplications(status, signal);
-      if (!signal.aborted) setApplications(result.applications);
-    } catch (err) {
-      if (!signal.aborted) setError(message(err));
-    } finally {
-      if (!signal.aborted) setLoading(false);
-    }
-  }, [status]);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    void load(controller.signal);
-    return () => controller.abort();
-  }, [load, reloadKey]);
-
-  const reload = () => setReloadKey((key) => key + 1);
+  const applications = data?.applications ?? [];
 
   const approve = async () => {
     if (!approving || resolving) return;
     setResolving(approving.id);
     setNotice("");
+    setActionError("");
     try {
       await approvePublisherApplication(approving.id);
       setApproving(null);
       setNotice("Solicitud aprobada correctamente.");
-      reload();
+      refresh();
     } catch (err) {
-      setError(message(err));
+      setActionError(message(err));
     } finally {
       setResolving(null);
     }
@@ -84,14 +66,15 @@ export function AdminApplicationsSection() {
     if (!rejecting || resolving) return;
     setResolving(rejecting.id);
     setNotice("");
+    setActionError("");
     try {
       await rejectPublisherApplication(rejecting.id, reason);
       setRejecting(null);
       setReason("");
       setNotice("Solicitud rechazada correctamente.");
-      reload();
+      refresh();
     } catch (err) {
-      setError(message(err));
+      setActionError(message(err));
     } finally {
       setResolving(null);
     }
@@ -103,7 +86,7 @@ export function AdminApplicationsSection() {
       <div className="flex flex-wrap items-center gap-3">
         <div className="publisher-listing-sort-control admin-application-filter">
           <label htmlFor="admin-application-status">Estado</label>
-          <Select value={status} onValueChange={(value) => { setStatus(value as PublisherApplicationStatusFilter); setNotice(""); }}>
+          <Select value={status} onValueChange={(value) => { setStatus(value as PublisherApplicationStatusFilter); setPage(1); setNotice(""); setActionError(""); }}>
             <SelectTrigger id="admin-application-status" aria-label="Filtrar solicitudes por estado"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="all">Todas</SelectItem>
@@ -111,16 +94,17 @@ export function AdminApplicationsSection() {
             </SelectContent>
           </Select>
         </div>
-        {applications.length > 0 && <SortControl label="Ordenar solicitudes" value={sort} options={sortOptions} onChange={setSort} />}
+        {Boolean((data ?? previousData)?.pagination.total) && <SortControl label="Ordenar solicitudes" value={sort} options={sortOptions} onChange={(value) => { setSort(value); setPage(1); }} />}
       </div>
     </div>
 
     {notice && <p className="admin-success-notice" role="status">{notice}</p>}
-    {error && <div className="publisher-empty-state publisher-consultation-error" role="alert"><span>{error}</span><Button variant="outline" onClick={reload}>Reintentar</Button></div>}
+    {actionError && <p role="alert" className="admin-inline-error">{actionError}</p>}
+    {error && <div className="publisher-empty-state publisher-consultation-error" role="alert"><span>{error}</span><Button variant="outline" onClick={refresh}>Reintentar</Button></div>}
     {loading ? <CardListSkeleton label="Cargando solicitudes..." count={3} /> : !error && applications.length === 0 ? (
       <div className="publisher-empty-state" role="status"><UserRound size={22} /><span>{status === "all" ? "No hay solicitudes para mostrar." : `No hay solicitudes ${emptyStatusLabels[status]}.`}</span></div>
     ) : !error && <div className="grid content-start gap-4">
-      {sortedApplications.map((item) => <ActivityCard
+      {applications.map((item) => <ActivityCard
         key={item.id}
         className="admin-application-card"
         heading="h3"
@@ -145,6 +129,8 @@ export function AdminApplicationsSection() {
         {item.rejectionReason && <dl className="admin-card-details"><div><dt>Motivo del rechazo</dt><dd className="whitespace-pre-wrap">{item.rejectionReason}</dd></div></dl>}
       </ActivityCard>)}
     </div>}
+
+    {data && <PaginationControls label="Paginación de solicitudes" page={page} totalPages={data.pagination.totalPages} onPageChange={setPage} />}
 
     <AlertDialog open={Boolean(approving)} onOpenChange={(open) => { if (!open && !resolving) setApproving(null); }}>
       <AlertDialogContent>

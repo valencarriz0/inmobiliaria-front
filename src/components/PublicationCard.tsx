@@ -5,6 +5,7 @@ import { OPERATION_TYPES, PUBLICATION_STATUSES } from "../constants/property";
 import { formatPrice } from "../lib/formatters";
 import type { Currency, OperationType, PublicationStatus } from "../types/property";
 import type { PublicationActivity } from "../types/publisher-property";
+import { Button } from "./ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "./ui/dropdown-menu";
 import { Skeleton } from "./ui/skeleton";
 
@@ -41,7 +42,7 @@ export default function PublicationCard({
         : <div className="publisher-listing-placeholder" aria-hidden="true"><ImageIcon size={20} /></div>}
       <div className="publisher-listing-copy">
         <h3 className="publisher-listing-title-row">
-          <Link className="publisher-listing-title-link" to={detailTo} state={detailState}><strong>{title}</strong></Link>
+          <Link className="publisher-listing-title-link stretched-link" to={detailTo} state={detailState}><strong>{title}</strong></Link>
         </h3>
         <span>{formatPrice(Number(price), currency)}</span>
         <div className="publisher-listing-metrics">
@@ -50,10 +51,17 @@ export default function PublicationCard({
         </div>
         {children}
       </div>
-      <div className="publisher-listing-meta">
+      <div className="publisher-listing-badges">
         {mostViewed && <span className="publisher-most-viewed-badge"><Eye size={13} aria-hidden="true" />Más Vista</span>}
         <span className={`publisher-operation-badge is-${operationType}`}>{OPERATION_TYPES[operationType]}</span>
         <span className={`publisher-status is-${publicationStatus}`}>{PUBLICATION_STATUSES[publicationStatus]}</span>
+      </div>
+      <div className="publisher-listing-actions">
+        <Button asChild variant="outline" size="sm" className="pointer-events-auto">
+          <Link to={detailTo} state={detailState} aria-label={`Ver detalle de ${title}`}>
+            <Eye aria-hidden="true" /> Ver detalle
+          </Link>
+        </Button>
         {actions && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>

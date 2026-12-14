@@ -26,6 +26,7 @@ export interface Consultation {
   email: string;
   phone: string;
   message: string | null;
+  unreadNotificationId?: string | null;
   property: ConsultationProperty;
 }
 
@@ -60,6 +61,7 @@ export interface ConsultationDto {
   email: string;
   phone: string;
   message: string | null;
+  unreadNotificationId?: string | null;
   property: ConsultationPropertyDto;
 }
 

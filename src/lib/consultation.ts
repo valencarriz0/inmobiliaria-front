@@ -54,6 +54,7 @@ export function mapConsultation(dto: ConsultationDto): Consultation {
   if (price === null || !Number.isFinite(price)) throw new Error("La respuesta de consultas incluye un precio inválido.");
   return {
     ...mapCreatedConsultation(dto),
+    ...(dto.unreadNotificationId !== undefined && { unreadNotificationId: dto.unreadNotificationId }),
     property: {
       id: requiredText(dto.property.id, "la propiedad"),
       title: requiredText(dto.property.title, "el título de la propiedad"),

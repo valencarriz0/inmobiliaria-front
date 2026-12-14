@@ -3,7 +3,8 @@ import { cn } from "../lib/utils";
 
 type ActivityCardProps = {
   icon: ReactNode;
-  title: string;
+  iconClassName?: string;
+  title: ReactNode;
   summary?: ReactNode;
   status?: ReactNode;
   children?: ReactNode;
@@ -14,7 +15,7 @@ type ActivityCardProps = {
 };
 
 export default function ActivityCard({
-  icon, title, summary, status, children, actions, compact = false,
+  icon, iconClassName, title, summary, status, children, actions, compact = false,
   heading: Heading = compact ? "h3" : "h2", className,
 }: ActivityCardProps) {
   return (
@@ -25,7 +26,7 @@ export default function ActivityCard({
     )}>
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex min-w-0 flex-1 items-start gap-3">
-          <span aria-hidden="true" className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-accent text-accent-foreground">{icon}</span>
+          <span aria-hidden="true" className={cn("flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-accent text-accent-foreground", iconClassName)}>{icon}</span>
           <div className="min-w-0">
             <Heading className={cn("wrap-anywhere font-grotesk font-semibold text-foreground", compact ? "text-base" : "text-lg")}>
               {title}

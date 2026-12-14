@@ -4,6 +4,6 @@ El detalle de una propiedad registra una visualización mediante la API. Para pe
 
 Los favoritos se administran desde “Mis favoritos”. Las consultas se pueden crear como visitante o con sesión; cada persona ve las que realizó y cada publicador ve las recibidas.
 
-Las alertas se crean desde el catálogo con los filtros actuales y se administran en “Mis alertas”. Cuando una propiedad coincide con una alerta, el sistema puede generar una notificación. El menú de notificaciones permite marcar una o todas como leídas.
+Las alertas se crean desde el catálogo con los filtros actuales y se administran en “Mis alertas”. Cuando una propiedad coincide con una alerta, el sistema puede generar una notificación. El menú de notificaciones permite recorrer páginas y marcar una o todas como leídas. El contador incluye todos los avisos sin leer de la cuenta.
 
-Los publicadores ven métricas por propiedad y los administradores ven métricas generales. Todas estas funciones usan la API y el token de la sesión cuando corresponde.
+Favoritos, propiedades vistas y alertas usan páginas de la API. Cada tarjeta de favoritos ya incluye los datos necesarios para mostrarla. Los publicadores ven métricas por propiedad y los administradores ven métricas generales. Todas estas funciones usan la API y el token de la sesión cuando corresponde.

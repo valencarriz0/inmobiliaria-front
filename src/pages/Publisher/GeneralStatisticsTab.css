@@ -125,6 +125,7 @@
   min-width: 0;
   align-items: flex-end;
   justify-content: center;
+  cursor: pointer;
 }
 
 .publisher-daily-column[data-active] {

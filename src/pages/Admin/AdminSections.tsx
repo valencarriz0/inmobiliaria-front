@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Building2, CalendarDays, Eye, IdCard, Mail, Phone, Shield, ShieldCheck, UserCheck, UserRound, UserX, UsersRound } from "lucide-react";
 import ActivityCard from "../../components/ActivityCard";
 import { CardListSkeleton } from "../../components/LoadingSkeletons";
-import { PublicationPagination, PublicationSearchForm, PublicationSearchSelect } from "../../components/PublicationSearchControls";
+import PaginationControls from "../../components/PaginationControls";
+import { PublicationSearchForm, PublicationSearchSelect } from "../../components/PublicationSearchControls";
+import { usePageRequest } from "../../hooks/use-page-request";
 import { SearchTextInput } from "../../components/SearchTextInput";
 import SortControl from "../../components/SortControl";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "../../components/ui/alert-dialog";
@@ -13,7 +15,7 @@ import { Input } from "../../components/ui/input";
 import { useLiveSearchText } from "../../hooks/use-live-search-text";
 import { adminService } from "../../services/adminService";
 import { adminRoleLabels, adminUserError } from "../../lib/admin-user";
-import type { AdminListedUser, AdminUser, AdminUserSort, Pagination } from "../../types/admin";
+import type { AdminListedUser, AdminUser, AdminUserSort } from "../../types/admin";
 
 const dateFormat = new Intl.DateTimeFormat("es-AR", { dateStyle: "medium", timeZone: "America/Argentina/Buenos_Aires" });
 const roleOptions = Object.entries(adminRoleLabels) as [AdminUser["role"], string][];
@@ -23,7 +25,6 @@ const dateFilterClass = "h-12 border-border bg-background px-3.5 text-sm text-fo
 type UserFilters = { role: AdminUser["role"] | ""; status: AdminUser["accountStatus"] | ""; registeredFrom: string; registeredTo: string };
 const emptyFilters: UserFilters = { role: "", status: "", registeredFrom: "", registeredTo: "" };
 type UsersRequest = UserFilters & { q: string; sort: AdminUserSort; page: number };
-type UsersResult = { request: UsersRequest; users: AdminListedUser[]; pagination?: Pagination; error?: string };
 
 function initials(user: AdminUser) {
   return `${user.firstName.charAt(0)}${user.lastName.charAt(0)}`.toUpperCase();
@@ -65,76 +66,56 @@ export function AdminUserBadges({ user }: { user: AdminUser }) {
 
 export function AdminUsersSection() {
   const [request, setRequest] = useState<UsersRequest>({ ...emptyFilters, q: "", sort: "recent", page: 1 });
-  const [result, setResult] = useState<UsersResult>();
-  const [disabling, setDisabling] = useState<AdminUser | null>(null);
+  const [statusDialog, setStatusDialog] = useState<{ user: AdminUser; open: boolean }>();
   const [statusError, setStatusError] = useState("");
-  const [disableError, setDisableError] = useState("");
   const [saving, setSaving] = useState(false);
   const searchInput = useRef<HTMLInputElement>(null);
-  const disableTrigger = useRef<HTMLButtonElement>(null);
+  const statusTrigger = useRef<HTMLButtonElement>(null);
   const applySearch = useCallback((q: string) => {
     setRequest((current) => current.q === q ? current : { ...current, q, page: 1 });
-    setStatusError("");
   }, []);
   const searchText = useLiveSearchText(request.q, applySearch);
   const waitingForText = searchText.pending;
   const { role, status, registeredFrom, registeredTo } = request;
   const invalidDates = Boolean(registeredFrom && registeredTo && registeredFrom > registeredTo);
   const hasFilters = Boolean(role || status || registeredFrom || registeredTo);
-  const current = !waitingForText && result?.request === request ? result : undefined;
-  const total = current?.pagination?.total;
-
-  useEffect(() => {
-    if (waitingForText || invalidDates) return;
-    const controller = new AbortController();
-    const { signal } = controller;
-    const { q, page, sort, role, status, registeredFrom, registeredTo } = request;
-    void adminService.users({
-      ...(q && { q }), ...(role && { role }), ...(status && { status }),
-      ...(registeredFrom && { registeredFrom }), ...(registeredTo && { registeredTo }), page: String(page), limit: "20", sort,
-    }, signal).then((response) => {
-      if (signal.aborted) return;
-      const lastPage = Math.max(1, response.pagination.totalPages || 0);
-      if (page > lastPage && response.users.length === 0) {
-        setRequest((previous) => previous === request ? { ...previous, page: lastPage } : previous);
-        return;
-      }
-      setResult({ ...response, request });
-    }).catch((reason: unknown) => { if (!signal.aborted) setResult({ request, users: [], error: adminUserError(reason) }); });
-    return () => controller.abort();
-  }, [request, waitingForText, invalidDates]);
+  const load = useCallback((signal: AbortSignal) => adminService.users({
+    ...(request.q && { q: request.q }), ...(role && { role }), ...(status && { status }),
+    ...(registeredFrom && { registeredFrom }), ...(registeredTo && { registeredTo }),
+    page: String(request.page), limit: "20", sort: request.sort,
+  }, signal), [request.q, request.page, request.sort, role, status, registeredFrom, registeredTo]);
+  const changePage = useCallback((page: number) => setRequest((previous) => ({ ...previous, page })), []);
+  const { data, error, loading, refresh } = usePageRequest(load, {
+    page: request.page, onPageChange: changePage, enabled: !waitingForText && !invalidDates, errorMessage: adminUserError,
+  });
+  const total = data?.pagination.total;
+  const selectedUser = statusDialog?.user;
+  const isDisabling = selectedUser?.accountStatus === "active";
+  const statusAction = isDisabling ? "Deshabilitar" : "Reactivar";
+  const selectedName = selectedUser ? `${selectedUser.firstName} ${selectedUser.lastName}` : "Esta persona";
 
   const clearSearch = () => {
     searchText.reset();
     setRequest((previous) => ({ ...previous, ...emptyFilters, q: "", page: 1 }));
-    setStatusError("");
     searchInput.current?.focus();
   };
 
   const updateFilters = (filters: Partial<UserFilters>) => {
     setRequest((previous) => ({ ...previous, ...filters, page: 1 }));
-    setStatusError("");
   };
 
-  const changeStatus = async (userId: string, status: AdminUser["accountStatus"]) => {
-    if (saving) return;
-    const isDisabling = status === "disabled";
+  const changeStatus = async () => {
+    if (!statusDialog?.open || saving) return;
+    const userId = statusDialog.user.id;
     setSaving(true);
     setStatusError("");
-    setDisableError("");
     try {
-      const { user } = isDisabling
-        ? await adminService.disableUser(userId)
-        : await adminService.reactivateUser(userId);
-      setResult((previous) => previous?.request === request ? {
-        ...previous,
-        users: previous.users.map((item) => item.id === user.id ? { ...item, accountStatus: user.accountStatus } : item),
-      } : previous);
-      setRequest((current) => current === request && (!current.status || current.status === user.accountStatus) ? current : { ...current });
-      if (isDisabling) setDisabling(null);
+      if (isDisabling) await adminService.disableUser(userId);
+      else await adminService.reactivateUser(userId);
+      refresh();
+      setStatusDialog({ ...statusDialog, open: false });
     } catch (reason) {
-      const showError = isDisabling ? setDisableError : setStatusError;
-      showError(adminUserError(reason));
+      setStatusError(adminUserError(reason));
     } finally {
       setSaving(false);
     }
@@ -175,37 +156,33 @@ export function AdminUsersSection() {
       {total === undefined ? "" : `${total} ${total === 1 ? "usuario" : "usuarios"}`}
     </p>
 
-    <FieldError>{statusError}</FieldError>
-    {invalidDates ? null : !current ? <CardListSkeleton label="Cargando usuarios..." variant="alerts" count={4} /> : current.error ? (
-      <div className="publisher-empty-state publisher-consultation-error" role="alert"><span>{current.error}</span><Button variant="outline" onClick={() => setRequest((previous) => ({ ...previous }))}>Reintentar</Button></div>
-    ) : current.users.length === 0 ? (
+    {invalidDates ? null : loading || waitingForText ? <CardListSkeleton label="Cargando usuarios..." variant="alerts" count={4} /> : error ? (
+      <div className="publisher-empty-state publisher-consultation-error" role="alert"><span>{error}</span><Button variant="outline" onClick={refresh}>Reintentar</Button></div>
+    ) : !data?.users.length ? (
       <div className="publisher-empty-state" role="status"><UsersRound size={22} aria-hidden="true" /><span>{request.q || hasFilters ? "No hay usuarios que coincidan con la búsqueda." : "No hay usuarios para mostrar."}</span></div>
     ) : <div className="grid content-start gap-4">
-      {current.users.map((user) => {
+      {data.users.map((user) => {
         const active = user.accountStatus === "active";
         const name = `${user.firstName} ${user.lastName}`;
+        const detailTo = `/admin/users/${user.id}`;
         return <ActivityCard
           key={user.id}
-          className="admin-user-card"
+          className="admin-user-card relative isolate"
           heading="h3"
           icon={<span className="text-sm font-semibold">{initials(user)}</span>}
-          title={name}
+          title={<Link className="stretched-link" to={detailTo}>{name}</Link>}
           status={<AdminUserBadges user={user} />}
           actions={<div className="ml-auto flex flex-wrap justify-end gap-2">
-            {user.role !== "admin" && <Button type="button" variant={active ? "ghost-destructive" : "ghost"} size="sm" disabled={saving}
+            {user.role !== "admin" && <Button type="button" variant={active ? "ghost-destructive" : "ghost"} size="sm" className="relative z-[2] disabled:pointer-events-auto" disabled={saving}
               onClick={(event) => {
-                if (!active) {
-                  void changeStatus(user.id, "active");
-                  return;
-                }
-                disableTrigger.current = event.currentTarget;
-                setDisableError("");
-                setDisabling(user);
+                statusTrigger.current = event.currentTarget;
+                setStatusError("");
+                setStatusDialog({ user, open: true });
               }}>
               {active ? <><UserX aria-hidden="true" /> Deshabilitar</> : <><UserCheck aria-hidden="true" /> Reactivar</>}
             </Button>}
-            <Button asChild variant="outline" size="sm">
-              <Link to={`/admin/users/${user.id}`} aria-label={`Ver detalle de ${name}`}><Eye aria-hidden="true" /> Ver detalle</Link>
+            <Button asChild variant="outline" size="sm" className="relative z-[2]">
+              <Link to={detailTo} aria-label={`Ver detalle de ${name}`}><Eye aria-hidden="true" /> Ver detalle</Link>
             </Button>
           </div>}
         >
@@ -213,33 +190,35 @@ export function AdminUsersSection() {
         </ActivityCard>;
       })}
     </div>}
-    <PublicationPagination label="Paginación de usuarios" page={request.page} totalPages={current?.pagination?.totalPages ?? 0}
-      onPageChange={(page) => setRequest((previous) => ({ ...previous, page }))} />
+    <PaginationControls label="Paginación de usuarios" page={request.page} totalPages={data?.pagination.totalPages ?? 0}
+      onPageChange={changePage} />
 
-    <AlertDialog open={Boolean(disabling)} onOpenChange={(open) => { if (!open && !saving) setDisabling(null); }}>
+    <AlertDialog open={statusDialog?.open ?? false} onOpenChange={(open) => {
+      if (!open && statusDialog && !saving) setStatusDialog({ ...statusDialog, open: false });
+    }}>
       <AlertDialogContent onCloseAutoFocus={(event) => {
         event.preventDefault();
-        const target = disableTrigger.current?.isConnected ? disableTrigger.current : searchInput.current;
+        const target = statusTrigger.current?.isConnected ? statusTrigger.current : searchInput.current;
         target?.focus({ preventScroll: true });
       }}>
         <AlertDialogHeader>
-          <AlertDialogTitle>¿Deshabilitar esta cuenta?</AlertDialogTitle>
+          <AlertDialogTitle>¿{statusAction} esta cuenta?</AlertDialogTitle>
           <AlertDialogDescription>
-            {disabling ? `${disabling.firstName} ${disabling.lastName}` : "Esta persona"} perderá el acceso a su cuenta hasta que la reactives.
+            {selectedName} {isDisabling ? "perderá el acceso a su cuenta hasta que la reactives." : "recuperará el acceso a su cuenta."}
           </AlertDialogDescription>
         </AlertDialogHeader>
-        <FieldError>{disableError}</FieldError>
+        <FieldError>{statusError}</FieldError>
         <AlertDialogFooter>
           <AlertDialogCancel disabled={saving}>Cancelar</AlertDialogCancel>
           <AlertDialogAction
-            variant="destructive"
+            variant={isDisabling ? "destructive" : "default"}
             disabled={saving}
             onClick={(event) => {
               event.preventDefault();
-              if (disabling) void changeStatus(disabling.id, "disabled");
+              void changeStatus();
             }}
           >
-            {saving ? "Procesando..." : "Deshabilitar"}
+            {saving ? "Procesando..." : statusAction}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

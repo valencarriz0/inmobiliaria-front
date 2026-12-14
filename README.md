@@ -57,6 +57,12 @@ Los publicadores pueden solicitar su habilitación, administrar sus propiedades,
 
 El panel de administración permite consultar métricas generales, administrar usuarios, revisar solicitudes de publicador y gestionar publicaciones.
 
+### Paginación
+
+Los listados piden a la API la página, el orden y los filtros vigentes. El catálogo y las publicaciones de ambos paneles conservan sus filtros y la página en la URL. Si una baja deja fuera de rango la página actual, se carga la última página disponible.
+
+Los controles compartidos muestran la página actual y se ocultan cuando hay como máximo una página. Los indicadores globales y los avisos sin leer usan los totales de la API.
+
 ## Comandos útiles
 
 ```bash

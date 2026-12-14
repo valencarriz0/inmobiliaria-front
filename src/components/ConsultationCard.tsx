@@ -1,10 +1,11 @@
 import { Link } from "react-router-dom";
-import { Check, ExternalLink, LoaderCircle, Mail, MessageCircle, MessageCircleMore } from "lucide-react";
+import { ArrowUpRight, Check, LoaderCircle, Mail, MessageCircle, MessageCircleMore } from "lucide-react";
 import type { Consultation } from "../types/consultation";
 import { getConsultationContactLinks } from "../lib/consultation";
 import { formatDate } from "../lib/formatters";
 import ActivityCard from "./ActivityCard";
 import { Button } from "./ui/button";
+import { accentOutlineButtonClass, neutralButtonHover } from "./ui/button-variants";
 import "../pages/Publisher/HomePublisher.css";
 
 type ConsultationCardProps = {
@@ -31,11 +32,23 @@ export default function ConsultationCard({
   const { emailHref, whatsappHref } = getConsultationContactLinks(consultation);
   const isPropertyDetail = variant === "property";
   const canContact = publisher || isPropertyDetail;
+  const contactButtonHover = isPropertyDetail ? undefined : neutralButtonHover;
   const name = `${consultation.firstName} ${consultation.lastName}`;
   const details = publisher
     ? [["Mensaje", message || "No hay mensaje."], ["Correo electrónico", consultation.email], ["Teléfono", consultation.phone || "No informado"]]
     : [["Mensaje enviado", message || "Sin mensaje adicional"], ["Correo utilizado", consultation.email], ["Teléfono utilizado", consultation.phone || "No informado"]];
-  const markSeen = isNew && onMarkSeen;
+  const markSeenAction = isNew && onMarkSeen && (
+    <Button
+      type="button"
+      variant="ghost"
+      aria-label={isPropertyDetail ? `Marcar como vista la consulta de ${name}` : undefined}
+      onClick={onMarkSeen}
+      disabled={markingSeen}
+    >
+      {markingSeen ? <LoaderCircle aria-hidden="true" className="animate-spin motion-reduce:animate-none" /> : <Check aria-hidden="true" />}
+      Marcar como vista
+    </Button>
+  );
 
   return (
     <ActivityCard
@@ -52,39 +65,28 @@ export default function ConsultationCard({
         </p>
       )}
       status={isNew && <span className="publisher-status bg-accent text-accent-foreground">Nueva</span>}
-      actions={<>
-        {!isPropertyDetail && (
-          <Button asChild>
-            <Link to={`${publisher ? "/detailPublisher" : "/detail"}/${consultation.propertyId}`}><ExternalLink aria-hidden="true" /> Ver propiedad</Link>
-          </Button>
-        )}
-        {(canContact || markSeen) && (
-          <div className="flex flex-wrap items-center gap-1">
-            {canContact && (
-              <Button asChild variant={isPropertyDetail ? "default" : "ghost"}>
-                <a href={emailHref}><Mail aria-hidden="true" /> {isPropertyDetail ? "Correo" : "Responder por correo"}</a>
-              </Button>
-            )}
-            {canContact && whatsappHref && (
-              <Button asChild variant="ghost">
-                <a href={whatsappHref} target="_blank" rel="noreferrer"><MessageCircleMore aria-hidden="true" /> WhatsApp</a>
-              </Button>
-            )}
-            {markSeen && (
-              <Button
-                type="button"
-                variant="ghost"
-                aria-label={isPropertyDetail ? `Marcar como vista la consulta de ${name}` : undefined}
-                onClick={onMarkSeen}
-                disabled={markingSeen}
-              >
-                {markingSeen ? <LoaderCircle aria-hidden="true" className="animate-spin motion-reduce:animate-none" /> : <Check aria-hidden="true" />}
-                Marcar como vista
-              </Button>
-            )}
-          </div>
-        )}
-      </>}
+      actions={
+        <div className={`flex flex-wrap items-center ${isPropertyDetail ? "gap-1" : "ml-auto justify-end gap-2"}`}>
+          {!isPropertyDetail && markSeenAction}
+          {canContact && (
+            <Button asChild variant={isPropertyDetail ? "default" : "ghost"} className={contactButtonHover}>
+              <a href={emailHref}><Mail aria-hidden="true" /> {isPropertyDetail ? "Correo" : "Responder por correo"}</a>
+            </Button>
+          )}
+          {canContact && whatsappHref && (
+            <Button asChild variant="ghost" className={contactButtonHover}>
+              <a href={whatsappHref} target="_blank" rel="noreferrer"><MessageCircleMore aria-hidden="true" /> WhatsApp</a>
+            </Button>
+          )}
+          {isPropertyDetail ? markSeenAction : (
+            <Button asChild variant="outline" size="sm" className={accentOutlineButtonClass}>
+              <Link to={`${publisher ? "/detailPublisher" : "/detail"}/${consultation.propertyId}`}>
+                Ver propiedad <ArrowUpRight aria-hidden="true" />
+              </Link>
+            </Button>
+          )}
+        </div>
+      }
     >
       {!isPropertyDetail && (
         <dl

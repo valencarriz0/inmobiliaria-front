@@ -1,23 +1,26 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useRef, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowRight, ChevronRight, CircleAlert, CircleCheck, ClipboardPen, Eye, Heart, History, House, ImageIcon, Mail, MessageCircle, Pause, ShieldMinus } from "lucide-react";
+import { ArrowRight, ChevronRight, CircleAlert, ClipboardPen, Eye, Heart, History, House, ImageIcon, Mail, MessageCircle, Pause, ShieldMinus } from "lucide-react";
 import ActivityCard from "../../components/ActivityCard";
 import BotonVolver from "../../components/BotonVolver";
 import HeaderUser from "../../components/HeaderUser";
 import { CardListSkeleton } from "../../components/LoadingSkeletons";
-import { PublicationPagination } from "../../components/PublicationSearchControls";
+import PaginationControls from "../../components/PaginationControls";
 import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
+import { neutralButtonHover } from "../../components/ui/button-variants";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../../components/ui/dialog";
 import { FieldError } from "../../components/ui/field-error";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../../components/ui/select";
 import { Skeleton, SkeletonStatus } from "../../components/ui/skeleton";
+import { SuccessNotice } from "../../components/ui/success-notice";
 import { Textarea } from "../../components/ui/textarea";
 import { PUBLICATION_STATUSES } from "../../constants/property";
 import { adminUserError, profileCorrectionLabels, publisherRevocationHistoryLabels, publisherRevocationReasonLabels } from "../../lib/admin-user";
 import { formatPublicLocation } from "../../lib/formatters";
+import { usePageRequest } from "../../hooks/use-page-request";
 import { adminService } from "../../services/adminService";
-import type { AdminUserDetailResponse, AdminUserHistoryEntry, Pagination, ProfileCorrectionField, PublisherRevocationReason } from "../../types/admin";
+import type { AdminUserDetail, AdminUserDetailResponse, AdminUserHistoryEntry, ProfileCorrectionField, PublisherRevocationReason } from "../../types/admin";
 import { AdminUserBadges, AdminUserDetails } from "./AdminSections";
 import "../Publisher/HomePublisher.css";
 import "./AdminDashboard.css";
@@ -28,6 +31,7 @@ const historyLabels = {
   password_reset_requested: "Solicitud de recuperación de contraseña",
   correction_requested: "Solicitud de corrección de datos",
   publishing_revoked: "Retiro de permisos de publicación",
+  publisher_application_rejected: "Solicitud de publicador rechazada",
 } satisfies Record<AdminUserHistoryEntry["action"], string>;
 const userActions = {
   recovery: { title: "Enviar enlace de recuperación", submit: "Enviar enlace" },
@@ -40,54 +44,40 @@ const dateAndTime = new Intl.DateTimeFormat("es-AR", {
 });
 const formatNumber = new Intl.NumberFormat("es-AR");
 const usersPath = "/admin?tab=users";
-const publicationsPerPage = 10;
 const sectionTitleClass = "font-grotesk text-lg leading-tight font-semibold tracking-tight";
 const sectionIconClass = "grid size-10 shrink-0 place-items-center rounded-xl bg-accent text-accent-foreground";
 const emptyStateClass = "rounded-lg border border-dashed border-border px-4 py-5 text-sm text-foreground/70";
 const actionButtonClass = "max-[460px]:w-full max-[460px]:justify-start";
-const outlineActionButtonClass = `${actionButtonClass} dark:border-border/60`;
+const outlineButtonClass = `dark:border-border/60 ${neutralButtonHover}`;
+const outlineActionButtonClass = `${actionButtonClass} ${outlineButtonClass}`;
 
 function ErrorWithRetry({ message, retry }: { message: string; retry: () => void }) {
   return <div className="flex flex-wrap items-center gap-3">
     <FieldError variant="banner" className="mt-0 min-w-0 flex-1 basis-52 wrap-anywhere">{message}</FieldError>
-    <Button variant="outline" size="sm" className="dark:border-border/60" onClick={retry}>Reintentar</Button>
+    <Button variant="outline" size="sm" className={outlineButtonClass} onClick={retry}>Reintentar</Button>
   </div>;
 }
 
-function UserHistory({ id }: { id: string }) {
+function UserHistory({ id, version }: { id: string; version: number }) {
   const [page, setPage] = useState(1);
-  const [retry, setRetry] = useState(0);
-  const [result, setResult] = useState<{
-    page: number;
-    retry: number;
-    data?: { history: AdminUserHistoryEntry[]; pagination: Pagination };
-    error?: string;
-  }>();
-  const current = result?.page === page && result.retry === retry ? result : undefined;
-
-  useEffect(() => {
-    const controller = new AbortController();
-    const { signal } = controller;
-    void adminService.userHistory(id, page, signal).then(
-      (data) => { if (!signal.aborted) setResult({ page, retry, data }); },
-      (error: unknown) => { if (!signal.aborted) setResult({ page, retry, error: adminUserError(error) }); },
-    );
-    return () => controller.abort();
-  }, [id, page, retry]);
+  const load = useCallback((signal: AbortSignal) => adminService.userHistory(id, page, signal), [id, page]);
+  const { data, loading, error, refresh } = usePageRequest(load, {
+    page, onPageChange: setPage, errorMessage: adminUserError, version,
+  });
 
   return <section className="admin-user-detail-panel space-y-4" aria-labelledby="user-history-title">
     <header className="flex items-center gap-3">
       <span className={sectionIconClass}><History size={18} aria-hidden="true" /></span>
       <h2 id="user-history-title" className={sectionTitleClass}>Historial administrativo</h2>
     </header>
-    {!current ? <SkeletonStatus label="Cargando historial administrativo..." className="space-y-2 border-t pt-4">
+    {loading ? <SkeletonStatus label="Cargando historial administrativo..." className="space-y-2 border-t pt-4">
       <Skeleton className="h-4 w-56 max-w-full" />
       <Skeleton className="h-3 w-40 max-w-full" />
     </SkeletonStatus>
-      : current.error ? <ErrorWithRetry message={current.error} retry={() => setRetry((value) => value + 1)} />
-      : current.data && (current.data.history.length ? <>
+      : error ? <ErrorWithRetry message={error} retry={refresh} />
+      : data && (data.history.length ? <>
         <ol className="divide-y border-y border-border">
-          {current.data.history.map((entry) => <li key={entry.id} className="space-y-3 py-4">
+          {data.history.map((entry) => <li key={`${entry.action}-${entry.id}`} className="space-y-3 py-4">
             <div className="space-y-1">
               <p className="text-sm font-semibold">{historyLabels[entry.action]}</p>
               <p className="text-xs text-foreground/70 wrap-anywhere">
@@ -109,28 +99,38 @@ function UserHistory({ id }: { id: string }) {
               {entry.details.observations && <div><dt className="text-xs font-medium text-foreground/70">Observaciones internas</dt>
                 <dd className="whitespace-pre-wrap wrap-anywhere">{entry.details.observations}</dd></div>}
             </dl>}
+            {entry.action === "publisher_application_rejected" && entry.details.rejectionReason && <dl className="rounded-lg bg-foreground/5 px-3 py-2.5 text-sm">
+              <dt className="text-xs font-medium text-foreground/70">Motivo del rechazo</dt>
+              <dd className="whitespace-pre-wrap wrap-anywhere">{entry.details.rejectionReason}</dd>
+            </dl>}
           </li>)}
         </ol>
-        <PublicationPagination label="Paginación del historial administrativo" page={page} totalPages={current.data.pagination.totalPages} onPageChange={setPage} />
+        <PaginationControls label="Paginación del historial administrativo" page={page} totalPages={data.pagination.totalPages}
+          onPageChange={setPage} buttonClassName={neutralButtonHover} />
       </> : <p className={emptyStateClass}>Todavía no hay acciones administrativas registradas.</p>)}
   </section>;
 }
 
-function PublisherPublications({ detail }: { detail: AdminUserDetailResponse }) {
-  const [page, setPage] = useState(1);
+function PublisherPublications({ detail, page, onPageChange, loading, error, retry }: {
+  detail: AdminUserDetailResponse;
+  page: number;
+  onPageChange: (page: number) => void;
+  loading: boolean;
+  error?: string;
+  retry: () => void;
+}) {
   const { publisherStats, publications, user } = detail;
   if (!publisherStats) return null;
   const metrics = [
-    ["Publicaciones activas", publisherStats.activeProperties, House],
-    ["Publicaciones pausadas", publisherStats.pausedProperties, Pause],
+    ["Publicaciones activas", publisherStats.activeProperties, House, "active"],
+    ["Publicaciones pausadas", publisherStats.pausedProperties, Pause, "paused"],
     ["Vistas", publisherStats.totalViews, Eye],
     ["Consultas", publisherStats.totalConsultations, MessageCircle],
     ["Favoritos", publisherStats.totalFavorites, Heart],
   ] as const;
-  const start = (page - 1) * publicationsPerPage;
   const publicationsPath = `/admin?${new URLSearchParams({ tab: "publications", publisherId: user.id })}`;
 
-  return <section className="admin-user-detail-panel space-y-4" aria-labelledby="publisher-publications-title">
+  return <section className="admin-user-detail-panel admin-user-publications space-y-4" aria-labelledby="publisher-publications-title">
     <header className="flex flex-wrap items-start justify-between gap-3">
       <div className="flex min-w-0 items-start gap-3">
         <span className={sectionIconClass}><House size={18} aria-hidden="true" /></span>
@@ -143,17 +143,20 @@ function PublisherPublications({ detail }: { detail: AdminUserDetailResponse }) 
         <Link to={publicationsPath}>Ver todas las publicaciones <ArrowRight aria-hidden="true" /></Link>
       </Button>
     </header>
-    <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
-      {metrics.map(([label, value, Icon]) => <div key={label} className="flex min-w-0 flex-col justify-between gap-2 rounded-lg border border-border bg-foreground/5 p-3">
-        <dt className="flex items-start gap-1.5 text-xs leading-snug font-medium text-foreground/70 sm:text-[13px]">
-          <Icon className="mt-px size-3.5 shrink-0" aria-hidden="true" />{label}
+    <dl className="admin-user-metrics">
+      {metrics.map(([label, value, Icon, status]) => <div key={label} className="admin-user-metric" data-status={status}>
+        <dt>
+          <span className="admin-user-metric-icon" aria-hidden="true"><Icon size={13} /></span>
+          {label}
         </dt>
-        <dd className="font-grotesk text-2xl leading-tight font-semibold wrap-anywhere tabular-nums">{formatNumber.format(value)}</dd>
+        <dd>{formatNumber.format(value)}</dd>
       </div>)}
     </dl>
-    {publications.length ? <>
+    {loading ? <CardListSkeleton label="Cargando publicaciones del usuario..." variant="listings" count={2} />
+      : error ? <ErrorWithRetry message={error} retry={retry} />
+      : publications.length ? <>
       <ul className="grid gap-2">
-        {publications.slice(start, start + publicationsPerPage).map(({ id, title, city, province, publicationStatus }) => {
+        {publications.map(({ id, title, city, province, publicationStatus }) => {
           const location = formatPublicLocation({ city: city ?? undefined, province: province ?? undefined });
           return (
             <li key={id}>
@@ -167,6 +170,7 @@ function PublisherPublications({ detail }: { detail: AdminUserDetailResponse }) 
                   compact
                   className="p-3 transition-colors group-hover:border-foreground/30 group-hover:bg-foreground/5 [&_h3]:line-clamp-2 [&_h3]:leading-snug"
                   icon={<ImageIcon size={18} />}
+                  iconClassName="bg-foreground/5 text-foreground/70"
                   title={title}
                   summary={<div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
                     <span className={`publisher-status is-${publicationStatus}`}>{PUBLICATION_STATUSES[publicationStatus]}</span>
@@ -179,15 +183,15 @@ function PublisherPublications({ detail }: { detail: AdminUserDetailResponse }) 
           );
         })}
       </ul>
-      <PublicationPagination label="Paginación de publicaciones del usuario" page={page}
-        totalPages={Math.ceil(publications.length / publicationsPerPage)} onPageChange={setPage} />
+      <PaginationControls label="Paginación de publicaciones del usuario" page={page}
+        totalPages={detail.pagination.totalPages} onPageChange={onPageChange} buttonClassName={neutralButtonHover} />
     </> : <p className={emptyStateClass}>Este publicador no tiene publicaciones activas o pausadas.</p>}
   </section>;
 }
 
 function UserDetailContent({ id }: { id: string }) {
-  const [result, setResult] = useState<{ detail?: AdminUserDetailResponse; error?: string }>();
-  const [retry, setRetry] = useState(0);
+  const [page, setPage] = useState(1);
+  const [revokedUser, setRevokedUser] = useState<AdminUserDetail>();
   const [historyRevision, setHistoryRevision] = useState(0);
   const [action, setAction] = useState<UserAction>();
   const [fields, setFields] = useState<ProfileCorrectionField[]>([]);
@@ -200,28 +204,23 @@ function UserDetailContent({ id }: { id: string }) {
   const actionTrigger = useRef<HTMLButtonElement | null>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
 
-  useEffect(() => {
-    const controller = new AbortController();
-    const { signal } = controller;
-    void adminService.user(id, signal).then(
-      (detail) => { if (!signal.aborted) setResult({ detail }); },
-      (error: unknown) => { if (!signal.aborted) setResult({ error: adminUserError(error) }); },
-    );
-    return () => controller.abort();
-  }, [id, retry]);
+  const load = useCallback((signal: AbortSignal) => adminService.user(id, signal, page === 1 ? undefined : page), [id, page]);
+  const { data, previousData, loading, error, refresh } = usePageRequest(load, {
+    page, onPageChange: setPage, errorMessage: adminUserError,
+  });
+  const detail = data ?? previousData;
 
-  if (!result) return <CardListSkeleton label="Cargando detalle del usuario..." variant="alerts" count={2} />;
-  if (!result.detail) return <div className="admin-user-detail-panel">
-    <ErrorWithRetry message={result.error ?? "No se pudo cargar el usuario."} retry={() => { setResult(undefined); setRetry((value) => value + 1); }} />
+  if (!detail && loading) return <CardListSkeleton label="Cargando detalle del usuario..." variant="alerts" count={2} />;
+  if (!detail) return <div className="admin-user-detail-panel">
+    <ErrorWithRetry message={error ?? "No se pudo cargar el usuario."} retry={refresh} />
   </div>;
 
-  const { user } = result.detail;
+  const user = revokedUser ?? detail.user;
   const name = `${user.firstName} ${user.lastName}`;
   const initials = `${user.firstName.trim().charAt(0)}${user.lastName.trim().charAt(0)}`.toLocaleUpperCase("es-AR");
   const correction = action === "correction";
   const revocation = action === "revoke";
   const dialog = action && userActions[action];
-  const detail = result.detail;
   const availableFields: ProfileCorrectionField[] = ["name", "email", "phone"];
   if (user.publisherProfile) availableFields.push("taxId");
   if (user.publisherProfile?.publisherType === "agency") availableFields.push("agencyName");
@@ -257,7 +256,7 @@ function UserDetailContent({ id }: { id: string }) {
           ...(revocationReason === "other" && { otherReason: reason.trim() }),
           ...(observations.trim() && { observations: observations.trim() }),
         });
-        setResult({ detail: { ...detail, user: { ...response.user, publisherProfile: null }, publisherStats: null, publications: [] } });
+        setRevokedUser({ ...response.user, publisherProfile: null });
         setNotice(response);
       } else {
         const response = correction
@@ -302,16 +301,14 @@ function UserDetailContent({ id }: { id: string }) {
         </Button>}
       </div>
       {notice && <div className="space-y-2">
-        <p role="status" className="flex items-start gap-2 rounded-md border border-border bg-accent/25 px-3 py-2 text-sm wrap-anywhere">
-          <CircleCheck className="mt-0.5 size-4 shrink-0" aria-hidden="true" /><span>{notice.message}</span>
-        </p>
+        <SuccessNotice>{notice.message}</SuccessNotice>
         {notice.emailWarning && <p role="alert" className="flex items-start gap-2 rounded-md border border-border bg-foreground/5 px-3 py-2 text-sm wrap-anywhere">
           <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" /><span>{notice.emailWarning}</span>
         </p>}
       </div>}
     </section>
-    <PublisherPublications detail={result.detail} />
-    <UserHistory key={historyRevision} id={id} />
+    {!revokedUser && <PublisherPublications detail={detail} page={page} onPageChange={setPage} loading={loading} error={error} retry={refresh} />}
+    <UserHistory version={historyRevision} id={id} />
     <Dialog open={Boolean(action)} onOpenChange={(open) => { if (!open && !saving) setAction(undefined); }}>
       <DialogContent className="max-h-[90dvh] overflow-y-auto rounded-xl p-4 sm:p-6" showCloseButton={false} onCloseAutoFocus={(event) => {
         event.preventDefault();
@@ -376,9 +373,9 @@ function UserDetailContent({ id }: { id: string }) {
           </>}
           <FieldError variant="banner">{actionError}</FieldError>
           <DialogFooter className="border-t border-border pt-4">
-            <Button type="button" variant="outline" className="dark:border-border/60" onClick={() => setAction(undefined)} disabled={saving}>Cancelar</Button>
+            <Button type="button" variant="outline" className={outlineButtonClass} onClick={() => setAction(undefined)} disabled={saving}>Cancelar</Button>
             <Button type="submit" variant={revocation ? "destructive" : "default"}
-              className={revocation ? "destructive-action dark:bg-destructive" : undefined}
+              className={revocation ? "destructive-action dark:bg-destructive" : neutralButtonHover}
               disabled={saving}>{saving ? (revocation ? "Retirando permiso..." : "Enviando...") : dialog?.submit}</Button>
           </DialogFooter>
         </form>
@@ -391,7 +388,7 @@ export default function AdminUserDetail() {
   const { id } = useParams();
   return <div className="publisher-dashboard-page admin-dashboard-page admin-user-detail-page">
     <HeaderUser />
-    <BotonVolver fallbackTo={usersPath} />
+    <BotonVolver fallbackTo={usersPath} buttonClassName={neutralButtonHover} />
     <main className="page-content space-y-4">
       {id && <UserDetailContent key={id} id={id} />}
     </main>

@@ -13,6 +13,27 @@
   padding-block: 20px 36px;
 }
 
+.stretched-link::after {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  border-radius: inherit;
+  content: "";
+}
+
+.stretched-link:hover {
+  color: #527715;
+}
+
+.dark .stretched-link:hover {
+  color: var(--primary);
+}
+
+.stretched-link:focus-visible::after {
+  outline: 2px solid #91b735;
+  outline-offset: 2px;
+}
+
 .property-map-marker {
   background: transparent;
   border: 0;

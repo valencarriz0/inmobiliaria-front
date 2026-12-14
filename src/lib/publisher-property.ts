@@ -8,6 +8,8 @@ export function mapPublisherProperty(dto: PublisherPropertyDto): PublisherProper
   const property = mapPublicPropertyDetail(dto);
   return {
     ...property,
+    ...(dto.activity !== undefined && { activity: dto.activity }),
+    pausedByAdmin: dto.pausedByAdmin === true,
     services: property.services.filter((code): code is PublisherProperty["services"][number] => code in PROPERTY_SERVICES),
     amenities: property.amenities.filter((code): code is PublisherProperty["amenities"][number] => code in PROPERTY_AMENITIES),
     publicationStatus: dto.publicationStatus as PublisherProperty["publicationStatus"],

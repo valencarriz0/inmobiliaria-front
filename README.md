@@ -15,7 +15,7 @@ Aplicación web para buscar, publicar y administrar propiedades. Está desarroll
 Instalá las dependencias y levantá el proyecto:
 
 ```bash
-npm install
+npm ci
 npm run dev
 ```
 
@@ -24,6 +24,12 @@ Por defecto, el frontend busca la API en `http://localhost:3000/api`. Si el back
 ```env
 VITE_API_BASE_URL=http://localhost:3000/api
 ```
+
+## Despliegue en Render
+
+El Blueprint del repositorio `inmuConnect-back` crea el sitio estático, lo conecta con la API y publica `dist`. La regla de Render para React Router permite abrir y recargar URLs como `/detail/…` y `/verificar-correo`. Ambos repositorios fijan la versión de Node en `.nvmrc`.
+
+[Guía de despliegue de InmuConnect](https://github.com/valencarriz0/inmuConnect-back/blob/main/docs/despliegue-render.md)
 
 ## Funcionalidades
 

@@ -44,7 +44,8 @@ it("muestra la misma tarjeta de rechazo en el perfil y en la solicitud, y permit
   expect(profileCard.getByText(reason)).toBeTruthy();
   await user.click(profileCard.getByRole("link", { name: "Volver a solicitar" }));
 
-  const applicationCard = within(await screen.findByRole("article"));
+  const applicationPage = within(await screen.findByRole("region", { name: "Solicitud de publicador" }));
+  const applicationCard = within(await applicationPage.findByRole("article"));
   expect(screen.queryByRole("link", { name: "Publicar" })).toBeNull();
   expect(applicationCard.getByRole("heading", { name: "Solicitud de publicador" })).toBeTruthy();
   expect(applicationCard.getByText("Rechazada")).toBeTruthy();

@@ -2,6 +2,7 @@ import { divIcon, type LatLngBoundsExpression } from "leaflet";
 import { ExternalLink } from "lucide-react";
 import { useEffect } from "react";
 import { MapContainer, Marker, TileLayer, useMap } from "react-leaflet";
+import "leaflet/dist/leaflet.css";
 import { hasValidCoordinates } from "../../lib/geocoding.ts";
 import { cn } from "../../lib/utils.ts";
 import type { GeocodingBoundingBox } from "../../types/location.ts";

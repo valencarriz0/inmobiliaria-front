@@ -1,27 +1,29 @@
+import { lazy, Suspense } from "react";
 import { Routes, Route, Outlet, Navigate, Link, useParams } from "react-router-dom";
 import HomePageWireframe from "../pages/InterestedUser/Sin Login/HomePage";
-import PropertyDetailPage from "../pages/InterestedUser/Sin Login/PropertyDetailPage";
-import PostPage from "../pages/Publisher/PostPage";
-import PublisherDashboard from "../pages/Publisher/HomePublisher";
-import PropertyDetailPublisher from "../pages/Publisher/PropertyDetailPublisher";
-import EditProperty from "../pages/Publisher/EditProperty";
-import NewProperty from "../pages/Publisher/NewProperty";
-import Profile from "../pages/User/Profile";
-import AdminDashboard from "../pages/Admin/Dashboard";
-import AdminPropertyDetail from "../pages/Admin/PropertyDetail";
-import AdminUserDetail from "../pages/Admin/UserDetail";
 import Header from "../components/Header";
 import { LoginButton } from "../components/Modals/AuthModals";
 import { Button } from "../components/ui/button";
-import Favorites from "../pages/User/Favorites";
-import Activity from "../pages/User/Activity";
-import VerifyEmail from "../pages/User/VerifyEmail";
-import ResetPassword from "../pages/User/ResetPassword";
 import { useAuth } from "../hooks/use-auth";
 import type { UserRole } from "../types/user";
 import { roleHome } from "../lib/auth-navigation";
-import PropertyViewHistory from "../pages/User/PropertyViewHistory";
 import { Skeleton, SkeletonStatus } from "../components/ui/skeleton";
+
+const PropertyDetailPage = lazy(() => import("../pages/InterestedUser/Sin Login/PropertyDetailPage"));
+const PostPage = lazy(() => import("../pages/Publisher/PostPage"));
+const PublisherDashboard = lazy(() => import("../pages/Publisher/HomePublisher"));
+const PropertyDetailPublisher = lazy(() => import("../pages/Publisher/PropertyDetailPublisher"));
+const EditProperty = lazy(() => import("../pages/Publisher/EditProperty"));
+const NewProperty = lazy(() => import("../pages/Publisher/NewProperty"));
+const Profile = lazy(() => import("../pages/User/Profile"));
+const AdminDashboard = lazy(() => import("../pages/Admin/Dashboard"));
+const AdminPropertyDetail = lazy(() => import("../pages/Admin/PropertyDetail"));
+const AdminUserDetail = lazy(() => import("../pages/Admin/UserDetail"));
+const Favorites = lazy(() => import("../pages/User/Favorites"));
+const Activity = lazy(() => import("../pages/User/Activity"));
+const VerifyEmail = lazy(() => import("../pages/User/VerifyEmail"));
+const ResetPassword = lazy(() => import("../pages/User/ResetPassword"));
+const PropertyViewHistory = lazy(() => import("../pages/User/PropertyViewHistory"));
 
 function AccessRequired() {
   const { openAuthDialog } = useAuth();
@@ -65,7 +67,15 @@ function LegacyPropertyDetailRedirect() {
 
 function App() {
   return (
-    <Routes>
+    <Suspense fallback={
+      <div className="page-content">
+        <SkeletonStatus label="Cargando pantalla..." className="space-y-6">
+          <Skeleton className="h-9 w-52" />
+          <Skeleton className="h-64 rounded-2xl" />
+        </SkeletonStatus>
+      </div>
+    }>
+      <Routes>
         <Route path="/" element={<HomePageWireframe />} />
         <Route path="/detail" element={<PropertyDetailPage />} />
         <Route path="/detail/:id" element={<PropertyDetailPage />} />
@@ -109,7 +119,8 @@ function App() {
           </Route>
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
+      </Routes>
+    </Suspense>
   );
 }
 

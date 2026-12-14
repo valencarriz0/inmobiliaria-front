@@ -51,6 +51,27 @@ const ownProperty: PublicProperty = {
 };
 
 describe("PropertyDetail", () => {
+  it("comparte el enlace público por WhatsApp, Facebook y el portapapeles", async () => {
+    const user = userEvent.setup();
+    const property = { ...ownProperty, title: "Casa en Córdoba & patio" };
+    const publicPath = `/detail/${property.id}`;
+    const publicUrl = `${window.location.origin}${publicPath}`;
+    render(<MemoryRouter initialEntries={[`${publicPath}?origen=catalogo#fotos`]}>
+      <PropertyDetail property={property} />
+    </MemoryRouter>);
+
+    await user.click(screen.getByRole("button", { name: "Compartir" }));
+    const whatsapp = new URL(screen.getByRole<HTMLAnchorElement>("menuitem", { name: "WhatsApp" }).href);
+    const facebook = new URL(screen.getByRole<HTMLAnchorElement>("menuitem", { name: "Facebook" }).href);
+    expect(whatsapp.origin).toBe("https://wa.me");
+    expect(whatsapp.searchParams.get("text")).toBe(`${property.title}\n${publicUrl}`);
+    expect(`${facebook.origin}${facebook.pathname}`).toBe("https://www.facebook.com/sharer/sharer.php");
+    expect(facebook.searchParams.get("u")).toBe(publicUrl);
+
+    await user.click(screen.getByRole("menuitem", { name: "Copiar enlace" }));
+    expect(await navigator.clipboard.readText()).toBe(publicUrl);
+  });
+
   it("deshabilita las consultas cuando la propiedad pertenece al publicador autenticado", () => {
     render(<MemoryRouter><PropertyDetail property={ownProperty} /></MemoryRouter>);
 

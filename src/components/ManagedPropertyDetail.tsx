@@ -6,7 +6,9 @@ import { formatArea, formatLocation, formatPrice } from "../lib/formatters";
 import type { PublicationActivity, PublisherProperty } from "../types/publisher-property";
 import BotonVolver from "./BotonVolver";
 import HeaderUser from "./HeaderUser";
+import PropertyShareButton from "./PropertyShareButton";
 import { Button } from "./ui/button";
+import { neutralButtonHover } from "./ui/button-variants";
 import { Card, CardContent, CardHeader } from "./ui/card";
 import { Skeleton, SkeletonStatus } from "./ui/skeleton";
 import "../pages/Publisher/HomePublisher.css";
@@ -20,7 +22,7 @@ interface ManagedPropertyDetailProps {
   publisher?: { name: string; agencyName?: string };
   activityPanels: ReactNode;
   actions: ReactNode;
-  actionsBusy: boolean;
+  actionsBusy?: boolean;
   actionFeedback?: ReactNode;
 }
 
@@ -115,13 +117,14 @@ export default function ManagedPropertyDetail({
 
           <div className="mt-4" aria-busy={actionsBusy}>
             <div className="flex flex-wrap items-center justify-end gap-2">
-              {publicationStatus === "active" ? (
-                <Button asChild variant="link" size="sm">
+              {publicationStatus === "active" ? <>
+                <PropertyShareButton property={property} />
+                <Button asChild variant="outline" size="sm" className={neutralButtonHover}>
                   <Link to={`/detail/${encodeURIComponent(property.id)}`}>
                     Ver en el catálogo <ArrowUpRight aria-hidden="true" />
                   </Link>
                 </Button>
-              ) : <span className="text-sm text-foreground/70">Fuera del catálogo</span>}
+              </> : <span className="text-sm text-foreground/70">Fuera del catálogo</span>}
               {actions}
             </div>
             {actionFeedback}
@@ -131,7 +134,7 @@ export default function ManagedPropertyDetail({
         <Card className={panelClass}>
           <CardHeader className="flex flex-wrap items-center justify-between gap-2 px-0">
             <h2 className="font-grotesk text-lg leading-tight font-semibold tracking-tight">Actividad de la publicación</h2>
-            <Button asChild variant="ghost" size="sm">
+            <Button asChild variant="ghost" size="sm" className={neutralButtonHover}>
               <Link to={statisticsTo}>Ver estadísticas <ArrowRight aria-hidden="true" /></Link>
             </Button>
           </CardHeader>

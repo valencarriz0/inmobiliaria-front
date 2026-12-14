@@ -7,9 +7,10 @@ type BotonVolverProps = {
   state?: unknown;
   /** Destino contextual cuando la página se abre sin historial de navegación. */
   fallbackTo?: string;
+  buttonClassName?: string;
 };
 
-const BotonVolver = ({ to, state, fallbackTo = "/" }: BotonVolverProps) => {
+const BotonVolver = ({ to, state, fallbackTo = "/", buttonClassName = "" }: BotonVolverProps) => {
   const navigate = useNavigate();
 
   return (
@@ -23,7 +24,7 @@ const BotonVolver = ({ to, state, fallbackTo = "/" }: BotonVolverProps) => {
           else if (window.history.state?.idx > 0) navigate(-1);
           else navigate(fallbackTo);
         }}
-        className="inline-flex items-center gap-2 text-sm px-2 py-1 rounded-md w-auto bg-transparent hover:text-foreground hover:bg-muted"
+        className={`inline-flex items-center gap-2 text-sm px-2 py-1 rounded-md w-auto bg-transparent hover:text-foreground hover:bg-muted ${buttonClassName}`}
       >
         <ArrowLeft className="h-4 w-4" />
         <span className="whitespace-nowrap">Volver</span>

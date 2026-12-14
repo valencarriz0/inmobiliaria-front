@@ -55,7 +55,9 @@ export default function HeaderUser({ hidePublish = false }: { hidePublish?: bool
         <nav className="user-header-navigation" aria-label="Navegación principal">
           {user.role === "publisher" && (
             <Button asChild variant="ghost" className={`user-header-nav-item ${publisherActive ? "is-active" : ""}`}>
-              <Link to="/dashboard" aria-current={publisherActive ? "page" : undefined}>Panel Publicador</Link>
+              <Link to="/dashboard" aria-current={publisherActive ? "page" : undefined}>
+                <LayoutDashboard aria-hidden="true" />Panel Publicador
+              </Link>
             </Button>
           )}
           {user.role === "admin" && (

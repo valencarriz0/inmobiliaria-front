@@ -220,8 +220,18 @@
   * {
     @apply border-border outline-ring/50;
   }
-  button:not(:disabled),
-  [role="button"]:not([aria-disabled="true"]) {
+  :where(
+    a[href], button, select, summary,
+    input:is([type="button"], [type="checkbox"], [type="file"], [type="radio"], [type="reset"], [type="submit"]),
+    [role="button"], [role="checkbox"], [role="link"], [role="menuitem"], [role="menuitemcheckbox"],
+    [role="menuitemradio"], [role="option"], [role="radio"], [role="switch"], [role="tab"]
+  ):not(:disabled, [aria-disabled="true"], [data-disabled]) {
+    cursor: pointer;
+  }
+  input[type="date"]:enabled::-webkit-calendar-picker-indicator {
+    cursor: pointer;
+  }
+  input[type="file"]:enabled::file-selector-button {
     cursor: pointer;
   }
   button:not(:disabled):hover {
@@ -230,4 +240,8 @@
   body {
     @apply bg-background text-foreground;
   }
+}
+
+label:has(input:is([type="checkbox"], [type="radio"], [type="file"]):disabled) {
+  cursor: not-allowed;
 }

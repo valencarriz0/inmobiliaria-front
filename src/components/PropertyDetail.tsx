@@ -17,6 +17,7 @@ import { Label } from "./ui/label";
 import PropertyMap from "./maps/PropertyMap";
 import { hasValidCoordinates } from "../lib/geocoding";
 import FavoriteHeartButton from "./FavoriteHeartButton";
+import PropertyShareButton from "./PropertyShareButton";
 import { consultationService } from "../services/consultationService";
 import { ApiError } from "../services/api";
 import { registerPublicPropertyView } from "../services/publicPropertyService";
@@ -114,7 +115,7 @@ export default function PropertyDetail({ property }: { property: PublicPropertyD
         <div className="lg:col-span-2 min-w-0 space-y-6">
           <div>
             <div className="flex flex-wrap items-start justify-between gap-3">
-              <div className="min-w-0 flex-1">
+              <div className="min-w-0 flex-[1_1_12rem]">
                 <div className="flex flex-wrap items-center gap-3">
                   <h1 className="text-3xl font-bold mb-1 break-words">{property.title}</h1>
                   <span className={`px-3 py-1 text-xs font-semibold rounded-full text-primary-foreground ${
@@ -127,12 +128,15 @@ export default function PropertyDetail({ property }: { property: PublicPropertyD
                   <span>{address && `${address}, `}{formatPublicLocation(property.location)}</span>
                 </p> */}
               </div>
-              <FavoriteHeartButton
-                property={property}
-                className="relative shrink-0 self-start"
-                buttonClassName="h-12 w-12 rounded-none border-0 bg-transparent p-0 shadow-none transition-transform hover:scale-110 hover:bg-transparent"
-                heartClassName="h-10 w-10"
-              />
+              <div className="ml-auto flex shrink-0 items-center gap-2">
+                <PropertyShareButton property={property} />
+                <FavoriteHeartButton
+                  property={property}
+                  className="relative shrink-0 self-start"
+                  buttonClassName="h-12 w-12 rounded-none border-0 bg-transparent p-0 shadow-none transition-transform hover:scale-110 hover:bg-transparent"
+                  heartClassName="h-10 w-10"
+                />
+              </div>
             </div>
           </div>
 

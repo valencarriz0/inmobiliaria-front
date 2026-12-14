@@ -4,6 +4,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Button } from "../ui/button";
 import { FieldError } from "../ui/field-error";
 import { InputField } from "../ui/input-field";
+import { SuccessNotice } from "../ui/success-notice";
 import UserForm from "../UserForm";
 import { useFormValidation } from "../../hooks/use-form-validation";
 import { useAuth } from "../../hooks/use-auth";
@@ -68,6 +69,7 @@ export default function AuthModals({ triggerVariant = "default" }: { triggerVari
   const forgotValidation = useFormValidation(() => ({ email: validateEmail(loginValues.email) }));
   const loginWarningId = useId();
   const loginWarning = formError || Object.values(validation.errors).join(" ");
+  const showingRegistration = !passwordChanged && authDialog === "register";
 
   function loginFieldProps(field: keyof typeof loginValues) {
     return {
@@ -159,7 +161,9 @@ export default function AuthModals({ triggerVariant = "default" }: { triggerVari
     <>
       <LoginButton variant={triggerVariant} onClick={() => changeDialog("login")} />
       <Dialog open={passwordChanged || authDialog !== null} onOpenChange={(open) => { if (!open) { setPasswordChanged(false); changeDialog(null); } }}>
-        <DialogContent className={`${authDialog === "register" ? "sm:max-w-xl" : "sm:max-w-md"} max-h-[90dvh] overflow-y-auto`}>
+        <DialogContent className={showingRegistration
+          ? "flex max-h-[calc(100dvh-1.5rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-lg"
+          : "max-h-[90dvh] overflow-y-auto sm:max-w-md"}>
           {passwordChanged ? <><DialogHeader><DialogTitle>Contraseña modificada correctamente</DialogTitle><DialogDescription>Por seguridad, iniciá sesión nuevamente con tu nueva contraseña.</DialogDescription></DialogHeader><DialogFooter><Button onClick={() => { setPasswordChanged(false); changeDialog("login"); }}>Iniciar sesión</Button></DialogFooter></> : authDialog === "favorite" ? (
             <>
               <DialogHeader>
@@ -181,17 +185,58 @@ export default function AuthModals({ triggerVariant = "default" }: { triggerVari
             {notice && <p role="status" className="text-sm text-muted-foreground">{notice}</p>}{formError && <p role="alert" className="text-sm text-destructive">{formError}</p>}
             <DialogFooter className="sm:justify-center"><Button type="button" onClick={() => void resend()} disabled={isSubmitting}>Reenviar correo de verificación</Button><Button type="button" variant="outline" onClick={() => changeDialog("login")}>Iniciar sesión</Button></DialogFooter>
           </> : authDialog === "forgot-password" ? <>
-            <DialogHeader><DialogTitle className="text-center text-xl font-bold">Restablecer contraseña</DialogTitle><DialogDescription className="text-center">Te enviaremos un enlace para restablecer tu contraseña.</DialogDescription></DialogHeader>
-            <form noValidate className="space-y-4" onSubmit={submitForgot}><InputField {...forgotValidation.fieldProps("email")} label="Correo electrónico" type="email" autoComplete="email" required value={loginValues.email} disabled={isSubmitting} onChange={(event) => { setLoginValues({ ...loginValues, email: event.target.value }); setNotice(""); setFormError(""); }} error={forgotValidation.errors.email} errorId={forgotValidation.errorId("email")} />{notice && <p role="status">{notice}</p>}{formError && <p role="alert">{formError}</p>}<DialogFooter><Button type="button" variant="outline" onClick={() => changeDialog("login")}>Volver</Button><Button type="submit" disabled={isSubmitting}>{isSubmitting ? "Enviando..." : "Enviar enlace"}</Button></DialogFooter></form>
-          </> : (
+            <DialogHeader>
+              <DialogTitle className="text-center text-xl font-bold">Restablecer contraseña</DialogTitle>
+              <DialogDescription className="text-center text-foreground/70">
+                Te enviaremos un enlace para restablecer tu contraseña.
+              </DialogDescription>
+            </DialogHeader>
+            <form noValidate className="space-y-4" onSubmit={submitForgot}>
+              <InputField
+                {...forgotValidation.fieldProps("email")}
+                label="Correo electrónico"
+                type="email"
+                autoComplete="email"
+                placeholder="tu@email.com"
+                required
+                value={loginValues.email}
+                disabled={isSubmitting}
+                onChange={(event) => {
+                  setLoginValues({ ...loginValues, email: event.target.value });
+                  setNotice("");
+                  setFormError("");
+                }}
+                error={forgotValidation.errors.email}
+                errorId={forgotValidation.errorId("email")}
+              />
+              <SuccessNotice>{notice}</SuccessNotice>
+              <FieldError variant="banner">{formError}</FieldError>
+              <DialogFooter>
+                <Button type="button" variant="outline" onClick={() => changeDialog("login")}>Volver</Button>
+                <Button type="submit" disabled={isSubmitting}>{isSubmitting ? "Enviando..." : "Enviar enlace"}</Button>
+              </DialogFooter>
+            </form>
+          </> : showingRegistration ? (
             <>
-              <DialogHeader>
-                <DialogTitle className="text-center text-xl font-bold">{authDialog === "register" ? "Registro" : "Inicio de sesión"}</DialogTitle>
-                <DialogDescription className="text-center">
-                  {authDialog === "register" ? "Creá tu cuenta para guardar propiedades y gestionar tu perfil." : "Ingresá con tu correo y contraseña."}
+              <DialogHeader className="shrink-0 gap-1 px-5 pt-5 text-left sm:px-7 sm:pt-6">
+                <DialogTitle className="pr-8 font-grotesk text-xl leading-tight font-semibold">Registro</DialogTitle>
+                <DialogDescription className="text-foreground/70 [@media(max-height:26rem)]:sr-only">
+                  Creá tu cuenta para guardar propiedades y gestionar tu perfil.
                 </DialogDescription>
               </DialogHeader>
-              {authDialog === "login" ? <>
+              <UserForm role="interested" withPassword guided submitLabel="Crear cuenta" onSubmit={submitRegister} isSubmitting={isSubmitting} formError={formError} serverErrors={serverErrors} />
+              <div className="flex shrink-0 flex-wrap items-center justify-center gap-x-4 gap-y-1 bg-muted/40 px-5 py-3 text-xs">
+                <Button type="button" variant="link" className="h-auto p-0 text-xs" onClick={() => changeDialog("login")}>Ya tengo cuenta</Button>
+                <Link className="text-foreground underline underline-offset-4" to="/post" onClick={() => changeDialog(null)}>Registrarme para publicar</Link>
+              </div>
+            </>
+          ) : (
+            <>
+              <DialogHeader>
+                <DialogTitle className="text-center text-xl font-bold">Inicio de sesión</DialogTitle>
+                <DialogDescription className="text-center">Ingresá con tu correo y contraseña.</DialogDescription>
+              </DialogHeader>
+              {authDialog === "login" && (
                 <form noValidate className="space-y-4" aria-describedby={formError ? loginWarningId : undefined} onSubmit={submitLogin}>
                   <InputField
                     {...loginFieldProps("email")}
@@ -225,13 +270,7 @@ export default function AuthModals({ triggerVariant = "default" }: { triggerVari
                   {formError && formError === "Tu correo todavía no fue verificado." && <Button type="button" variant="outline" onClick={() => void resend()} disabled={isSubmitting}>Reenviar correo de verificación</Button>}
                   <Button type="submit" className="w-full" disabled={isSubmitting}>{isSubmitting ? "Ingresando..." : "Iniciar sesión"}</Button>
                 </form>
-              </> : authDialog === "register" ? <>
-                <UserForm role="interested" withPassword guided submitLabel="Crear cuenta" onSubmit={submitRegister} isSubmitting={isSubmitting} formError={formError} serverErrors={serverErrors} />
-                <div className="text-center text-sm space-y-2">
-                  <Button variant="link" className="h-auto p-0" onClick={() => changeDialog("login")}>Ya tengo cuenta: iniciar sesión</Button>
-                  <p><Link className="text-foreground underline underline-offset-4" to="/post" onClick={() => changeDialog(null)}>Quiero registrarme para publicar</Link></p>
-                </div>
-              </> : null}
+              )}
             </>
           )}
         </DialogContent>

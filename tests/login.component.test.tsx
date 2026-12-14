@@ -95,6 +95,34 @@ it("agrupa los errores de validación en un aviso y mantiene los campos con esti
   expect(fetchMock).not.toHaveBeenCalled();
 });
 
+it("enfoca el nuevo paso del registro y conserva los datos al volver", async () => {
+  const fetchMock = renderLogin();
+  const user = userEvent.setup();
+
+  await user.click(screen.getByRole("button", { name: "Acceder" }));
+  await user.click(screen.getByRole("button", { name: "Registrate aquí" }));
+  const dialog = within(screen.getByRole("dialog", { name: "Registro" }));
+  const name = dialog.getByRole("textbox", { name: "Nombre" });
+
+  await user.click(dialog.getByRole("button", { name: "Continuar" }));
+  await waitFor(() => expect(document.activeElement).toBe(name));
+  expect(dialog.getByText("Paso 1 de 2")).toBeTruthy();
+
+  await user.type(name, "Ana");
+  await user.type(dialog.getByRole("textbox", { name: "Apellido" }), "Pérez");
+  await user.click(dialog.getByRole("button", { name: "Continuar" }));
+  expect(document.activeElement).toBe(dialog.getByRole("heading", { name: "Tu cuenta" }));
+  expect(dialog.getByText("Paso 2 de 2")).toBeTruthy();
+  await user.type(dialog.getByRole("textbox", { name: "Correo electrónico" }), email);
+
+  await user.click(dialog.getByRole("button", { name: "Volver al paso anterior" }));
+  expect(document.activeElement).toBe(dialog.getByRole("heading", { name: "Tus datos" }));
+  expect(dialog.getByRole("textbox", { name: "Nombre" })).toHaveProperty("value", "Ana");
+  await user.click(dialog.getByRole("button", { name: "Continuar" }));
+  expect(dialog.getByRole("textbox", { name: "Correo electrónico" })).toHaveProperty("value", email);
+  expect(fetchMock).not.toHaveBeenCalled();
+});
+
 it.each([
   {
     status: 400,

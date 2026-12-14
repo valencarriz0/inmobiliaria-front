@@ -17,13 +17,10 @@ export interface AuthContextValue {
   refreshUser: () => Promise<AuthUser | null>;
   updateProfile: (data: UpdateProfileInput) => Promise<AuthUser>;
   resignPublishing: () => Promise<PublisherPermissionChangeResponse>;
-  favoriteIds: string[];
-  favoritesLoading: boolean;
-  favoritesError: string | null;
+  favoriteOverrides: ReadonlyMap<string, boolean>;
+  favoriteRevision: number;
   pendingFavoriteIds: ReadonlySet<string>;
-  ownedPropertyIds: ReadonlySet<string>;
-  toggleFavorite: (propertyId: string) => Promise<void>;
-  refreshFavorites: () => Promise<void>;
+  toggleFavorite: (propertyId: string, isFavorite: boolean) => Promise<void>;
   authDialog: AuthDialog;
   setAuthDialog: (dialog: AuthDialog) => void;
   openAuthDialog: (dialog: Exclude<AuthDialog, null>) => void;

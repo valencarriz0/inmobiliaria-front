@@ -18,7 +18,7 @@ async function withUploads(input: CreatePropertyInput, run: (images: string[]) =
 }
 export const publisherPropertyService = {
   list: () => apiRequest<{ properties: PublisherPropertyDto[] }>("/publisher/properties", options()).then((response) => ({ properties: response.properties.map(mapPublisherProperty) })),
-  detail: (id: string) => apiRequest<Response>(`/publisher/properties/${id}`, options()).then(mapResponse),
+  detail: (id: string, signal?: AbortSignal) => apiRequest<Response>(`/publisher/properties/${id}`, { ...options(), signal }).then(mapResponse),
   create: (input: CreatePropertyInput) => withUploads(input, (images) => apiRequest<Response>("/publisher/properties", { ...options(), method: "POST", body: { ...payload(input), images } }).then(mapResponse)),
   update: (id: string, input: UpdatePropertyInput) => withUploads(input, (images) => apiRequest<Response>(`/publisher/properties/${id}`, { ...options(), method: "PATCH", body: { ...payload(input), images } }).then(mapResponse)),
   pause: (id: string) => apiRequest<Response>(`/publisher/properties/${id}/pause`, { ...options(), method: "PATCH" }),

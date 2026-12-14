@@ -48,6 +48,8 @@ function mapSummary(dto: PublicPropertySummaryDto): PublicPropertySummary {
     throw new ApiError(0, "La respuesta de una propiedad es inválida.");
   }
   return {
+    ...(typeof dto.isFavorite === "boolean" && { isFavorite: dto.isFavorite }),
+    ...(typeof dto.isOwned === "boolean" && { isOwned: dto.isOwned }),
     id: dto.id, title: dto.title, description: dto.description, operationType: dto.operationType as OperationType,
     propertyType: dto.propertyType as PublicPropertyType, price: requiredNumber(dto.price, "precio"), currency: dto.currency as Currency,
     location: { cityId: dto.city?.id, city: dto.city?.name, provinceId: dto.province?.id, province: dto.province?.name, street: dto.street ?? undefined, number: dto.streetNumber ?? undefined },

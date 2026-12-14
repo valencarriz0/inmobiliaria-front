@@ -5,7 +5,7 @@ import { useAuth } from "../hooks/use-auth";
 import { canManageFavorites, canShowFavorite } from "../lib/favorites";
 
 type FavoriteHeartButtonProps = {
-  property: { id: string; title: string };
+  property: { id: string; title: string; isFavorite?: boolean; isOwned?: boolean };
   className?: string;
   buttonClassName?: string;
   heartClassName?: string;
@@ -17,12 +17,12 @@ export default function FavoriteHeartButton({
   buttonClassName = "rounded-full bg-background/70 hover:bg-background hover:scale-110",
   heartClassName,
 }: FavoriteHeartButtonProps) {
-  const { user, favoriteIds, pendingFavoriteIds, ownedPropertyIds, toggleFavorite, openAuthDialog } = useAuth();
+  const { user, favoriteOverrides, pendingFavoriteIds, toggleFavorite, openAuthDialog } = useAuth();
   const [error, setError] = useState<string | null>(null);
 
-  if (!canShowFavorite(user, property.id, ownedPropertyIds)) return null;
+  if (!canShowFavorite(user, property.isOwned)) return null;
 
-  const isFavorite = favoriteIds.includes(property.id);
+  const isFavorite = Boolean(user && (favoriteOverrides.get(property.id) ?? property.isFavorite));
   const canFavorite = canManageFavorites(user);
 
   return <div className={className}>
@@ -45,7 +45,7 @@ export default function FavoriteHeartButton({
         }
         setError(null);
         try {
-          await toggleFavorite(property.id);
+          await toggleFavorite(property.id, isFavorite);
         } catch (requestError) {
           setError(requestError instanceof Error ? requestError.message : "No se pudo actualizar el favorito.");
         }

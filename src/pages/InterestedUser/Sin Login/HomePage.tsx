@@ -3,13 +3,13 @@ import PropertyCatalog from "../../../components/PropertyCatalog";
 import { useAuth } from "../../../hooks/use-auth";
 
 export default function HomePageWireframe() {
-  const { user } = useAuth();
+  const { user, isLoading } = useAuth();
   return (
     <div className="min-h-screen bg-background">
       <Header page={"/post"} />
 
       <main className="page-content">
-        <PropertyCatalog loggedIn={Boolean(user)} />
+        <PropertyCatalog viewerId={user?.id} sessionLoading={isLoading} />
       </main>
 
       <footer className="bg-muted py-8 px-4 mt-12">

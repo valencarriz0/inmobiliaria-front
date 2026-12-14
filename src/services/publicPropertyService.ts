@@ -17,15 +17,16 @@ function queryParams(filters: PropertySearchFilters) {
 function validPagination(value: unknown): PublicPropertyPagination {
   if (!value || typeof value !== "object") throw new Error("Respuesta de catálogo inválida.");
   const pagination = value as PublicPropertyPagination;
-  if (![pagination.page, pagination.limit, pagination.total, pagination.totalPages].every((number) => Number.isSafeInteger(number) && number >= 0)) {
+  if (pagination.page < 1 || pagination.limit < 1 ||
+      ![pagination.page, pagination.limit, pagination.total, pagination.totalPages].every((number) => Number.isSafeInteger(number) && number >= 0)) {
     throw new Error("Respuesta de catálogo inválida.");
   }
   return pagination;
 }
 
-export async function getPublicProperties(filters: PropertySearchFilters = {}, signal?: AbortSignal): Promise<PublicPropertyListResult> {
+export async function getPublicProperties(filters: PropertySearchFilters = {}, signal?: AbortSignal, authenticated = false): Promise<PublicPropertyListResult> {
   const params = queryParams(filters);
-  const response = await apiRequest<PublicPropertyListResponseDto>(`/properties?${params}`, { signal });
+  const response = await apiRequest<PublicPropertyListResponseDto>(`/properties?${params}`, { signal, token: authenticated ? getAuthToken() : undefined });
   if (!Array.isArray(response.properties)) throw new Error("Respuesta de catálogo inválida.");
   return { properties: response.properties.map(mapPublicPropertySummary), pagination: validPagination(response.pagination) };
 }

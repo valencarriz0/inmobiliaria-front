@@ -27,18 +27,18 @@ it("aplica categoría y ubicación al elegirlas y reinicia la paginación", asyn
   screen.getByRole("combobox", { name: "Categoría" }).focus();
   await user.keyboard("{Enter}");
   await user.click(await screen.findByRole("option", { name: "Alquiler", exact: true }));
-  await waitFor(() => expect(getPublicProperties).toHaveBeenLastCalledWith(expect.objectContaining({ operationType: "rent", page: 1 }), expect.any(AbortSignal)));
+  await waitFor(() => expect(getPublicProperties).toHaveBeenLastCalledWith(expect.objectContaining({ operationType: "rent", page: 1 }), expect.any(AbortSignal), false));
 
   const location = screen.getByRole("combobox", { name: "Ubicación" });
   await user.type(location, "rafaela");
   await screen.findByRole("option", { name: /Rafaela/ });
   expect(getPublicProperties).toHaveBeenCalledTimes(2);
   await user.keyboard("{Enter}");
-  await waitFor(() => expect(getPublicProperties).toHaveBeenLastCalledWith(expect.objectContaining({ operationType: "rent", cityId: city.id }), expect.any(AbortSignal)));
+  await waitFor(() => expect(getPublicProperties).toHaveBeenLastCalledWith(expect.objectContaining({ operationType: "rent", cityId: city.id }), expect.any(AbortSignal), false));
   expect(location).toHaveProperty("value", "Rafaela, Santa Fe");
 
   await user.click(screen.getByRole("button", { name: "Limpiar filtros" }));
-  await waitFor(() => expect(getPublicProperties).toHaveBeenLastCalledWith(expect.objectContaining({ operationType: undefined, cityId: undefined }), expect.any(AbortSignal)));
+  await waitFor(() => expect(getPublicProperties).toHaveBeenLastCalledWith(expect.objectContaining({ operationType: undefined, cityId: undefined }), expect.any(AbortSignal), false));
 });
 
 it("aplica la moneda y los importes válidos en vivo y mantiene abierto el precio", async () => {
@@ -49,12 +49,12 @@ it("aplica la moneda y los importes válidos en vivo y mantiene abierto el preci
   const price = within(screen.getByRole("dialog", { name: "Filtrar por precio" }));
   expect(price.queryByRole("button", { name: "Aplicar" })).toBeNull();
   await user.click(price.getByRole("radio", { name: "USD" }));
-  await waitFor(() => expect(getPublicProperties).toHaveBeenLastCalledWith(expect.objectContaining({ currency: "USD", minPrice: undefined }), expect.any(AbortSignal)));
+  await waitFor(() => expect(getPublicProperties).toHaveBeenLastCalledWith(expect.objectContaining({ currency: "USD", minPrice: undefined }), expect.any(AbortSignal), false));
 
   const min = price.getByRole("textbox", { name: "Desde" });
   await user.type(min, "150000,5");
   expect(getPublicProperties).toHaveBeenCalledTimes(2);
-  await waitFor(() => expect(getPublicProperties).toHaveBeenLastCalledWith(expect.objectContaining({ currency: "USD", minPrice: 150000.5 }), expect.any(AbortSignal)));
+  await waitFor(() => expect(getPublicProperties).toHaveBeenLastCalledWith(expect.objectContaining({ currency: "USD", minPrice: 150000.5 }), expect.any(AbortSignal), false));
   expect(min).toHaveProperty("value", "150000,5");
   expect(document.activeElement).toBe(min);
 
@@ -64,8 +64,8 @@ it("aplica la moneda y los importes válidos en vivo y mantiene abierto el preci
   expect(getPublicProperties).toHaveBeenCalledTimes(3);
   await user.clear(max);
   await user.type(max, "200000");
-  await waitFor(() => expect(getPublicProperties).toHaveBeenLastCalledWith(expect.objectContaining({ minPrice: 150000.5, maxPrice: 200000 }), expect.any(AbortSignal)));
+  await waitFor(() => expect(getPublicProperties).toHaveBeenLastCalledWith(expect.objectContaining({ minPrice: 150000.5, maxPrice: 200000 }), expect.any(AbortSignal), false));
 
   await user.click(price.getByRole("button", { name: "Limpiar precio" }));
-  await waitFor(() => expect(getPublicProperties).toHaveBeenLastCalledWith(expect.objectContaining({ currency: undefined, minPrice: undefined, maxPrice: undefined }), expect.any(AbortSignal)));
+  await waitFor(() => expect(getPublicProperties).toHaveBeenLastCalledWith(expect.objectContaining({ currency: undefined, minPrice: undefined, maxPrice: undefined }), expect.any(AbortSignal), false));
 });

@@ -1,4 +1,5 @@
 import { useParams, Link } from "react-router-dom";
+import { useAuth } from "../../../hooks/use-auth";
 import { useProperty } from "../../../hooks/use-property";
 import { Button } from "../../../components/ui/button.tsx";
 import Header from "../../../components/Header.tsx";
@@ -7,7 +8,8 @@ import { PropertyDetailSkeleton } from "../../../components/LoadingSkeletons";
 
 export default function PropertyDetailPage() {
   const { id } = useParams();
-  const { property, loading, error } = useProperty(id);
+  const { user } = useAuth();
+  const { property, loading, error } = useProperty(id, "public", user?.id);
 
   if (loading) return <div className="min-h-screen bg-background"><Header page="/post" /><PropertyDetailSkeleton /></div>;
   if (error || !property) {

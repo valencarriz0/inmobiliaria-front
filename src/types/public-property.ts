@@ -1,5 +1,7 @@
 import type { Currency, OperationType, PropertyCondition, PropertyType } from "./property.ts";
 
+import type { Pagination } from "./pagination.ts";
+
 export type PublicPropertyType = PropertyType;
 export type PublicPropertySort = "newest" | "price_asc" | "price_desc";
 
@@ -13,6 +15,8 @@ export interface PublicPropertyLocation {
 }
 
 export interface PublicPropertySummary {
+  isFavorite?: boolean;
+  isOwned?: boolean;
   id: string;
   title: string;
   description: string;
@@ -54,12 +58,7 @@ export interface PublicPropertyDetail extends PublicPropertySummary {
   publisher?: PublicPropertyPublisher;
 }
 
-export interface PublicPropertyPagination {
-  page: number;
-  limit: number;
-  total: number;
-  totalPages: number;
-}
+export type PublicPropertyPagination = Pagination;
 
 export interface PublicPropertyListResult {
   properties: PublicPropertySummary[];
@@ -72,6 +71,8 @@ export interface PublicPropertyLocationDto {
 }
 
 export interface PublicPropertySummaryDto extends PublicPropertyLocationDto {
+  isFavorite?: boolean;
+  isOwned?: boolean;
   id: string;
   title: string;
   description: string;

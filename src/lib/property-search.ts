@@ -18,7 +18,7 @@ export function getPropertySearchCities(province: string): readonly string[] { r
 export function changePropertySearchProvince(values: PropertySearchValues, province: string): PropertySearchValues { return { ...values, province, provinceId: "", city: getPropertyCities(province).includes(values.city) ? values.city : "", cityId: "" }; }
 
 function readPrice(value: string): number | undefined { return value.trim() ? Number(value.trim().replace(",", ".")) : undefined; }
-function validPage(value: string) { return /^\d+$/.test(value) && Number(value) >= 1; }
+function validPage(value: string) { return /^\d+$/.test(value) && Number(value) >= 1 && Number(value) <= 1_000_000; }
 
 export function validatePropertySearch(values: PropertySearchValues): PropertySearchErrors {
   const errors: PropertySearchErrors = {};

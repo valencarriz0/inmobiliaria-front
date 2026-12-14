@@ -1,7 +1,7 @@
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { favoriteService } from "../src/services/favoriteService.ts";
-import { canManageFavorites, canShowFavorite, favoriteIdsFromResponse } from "../src/lib/favorites.ts";
+import { canManageFavorites, canShowFavorite } from "../src/lib/favorites.ts";
 import type { AuthUser } from "../src/types/user.ts";
 
 const originalFetch = globalThis.fetch;
@@ -20,12 +20,22 @@ test("favoritos consulta el listado y conserva los IDs devueltos por el backend"
   let request: Request | undefined;
   globalThis.fetch = async (input, init) => {
     request = new Request(input, init);
-    return response({ favorites: [{ id: "property-a", title: "Casa", operationType: "sale", price: 10, currency: "USD", images: [], city: null, province: null }, { id: "property-b", title: "Depto", operationType: "rent", price: 20, currency: "ARS", images: [], city: null, province: null }] });
+    const shared = { propertyType: "house", totalArea: "40", rooms: 2, images: [], city: null, province: null, isFavorite: true };
+    return response({
+      favorites: [
+        { ...shared, id: "property-a", title: "Casa", operationType: "sale", price: 10, currency: "USD" },
+        { ...shared, id: "property-b", title: "Depto", operationType: "rent", price: 20, currency: "ARS" },
+      ],
+      pagination: { page: 2, limit: 2, total: 4, totalPages: 2 },
+    });
   };
-  const result = await favoriteService.list();
+  const result = await favoriteService.list({ page: 2, limit: 2, sort: "price-asc" });
   assert.equal(request?.method, "GET");
-  assert.match(request?.url ?? "", /\/api\/users\/me\/favorites$/);
-  assert.deepEqual(favoriteIdsFromResponse(result.favorites), ["property-a", "property-b"]);
+  assert.equal(new URL(request!.url).pathname, "/api/users/me/favorites");
+  assert.equal(new URL(request!.url).search, "?page=2&limit=2&sort=price-asc");
+  assert.deepEqual(result.favorites.map(({ id }) => id), ["property-a", "property-b"]);
+  assert.ok(result.favorites.every(({ isFavorite }) => isFavorite));
+  assert.equal(result.pagination.total, 4);
 });
 
 test("favoritos agrega y quita con los endpoints protegidos", async () => {
@@ -41,12 +51,11 @@ test("favoritos agrega y quita con los endpoints protegidos", async () => {
 });
 
 test("el corazón es visible para visitante y admin, y se oculta en una propiedad propia", () => {
-  const ownIds = new Set(["own-property"]);
-  assert.equal(canShowFavorite(null, "property-a", ownIds), true);
-  assert.equal(canShowFavorite(user("interested"), "property-a", ownIds), true);
-  assert.equal(canShowFavorite(user("publisher"), "property-a", ownIds), true);
-  assert.equal(canShowFavorite(user("publisher"), "own-property", ownIds), false);
-  assert.equal(canShowFavorite(user("admin"), "property-a", ownIds), true);
+  assert.equal(canShowFavorite(null), true);
+  assert.equal(canShowFavorite(user("interested")), true);
+  assert.equal(canShowFavorite(user("publisher"), false), true);
+  assert.equal(canShowFavorite(user("publisher"), true), false);
+  assert.equal(canShowFavorite(user("admin")), true);
   assert.equal(canManageFavorites(null), false);
   assert.equal(canManageFavorites(user("interested")), true);
   assert.equal(canManageFavorites(user("publisher")), true);

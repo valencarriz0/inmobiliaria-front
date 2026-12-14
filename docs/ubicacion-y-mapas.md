@@ -3,7 +3,8 @@
 El frontend consulta las ubicaciones únicamente mediante la API propia:
 
 - `GET /api/locations/provinces` carga las provincias del formulario.
-- `GET /api/locations/cities?provinceId=...` carga las localidades de la provincia elegida.
+- `GET /api/locations/cities?provinceId=...&q=...` carga hasta 60 localidades de la provincia por consulta. Si quedan más opciones, el selector indica que se puede acotar la búsqueda.
+- `GET /api/locations/cities/:id` resuelve el nombre de la localidad de un filtro guardado.
 - `GET /api/locations/search?q=...` alimenta el autocompletado de filtros después de dos caracteres y una espera de 300 ms.
 - `POST /api/locations/geocode` busca una dirección solamente al presionar **Buscar ubicación**. Requiere la sesión de publicador o administrador.
 

@@ -23,6 +23,8 @@ export default function LocationOptionCombobox({
   required = true,
   showLabel = true,
   loading = false,
+  hasMore = false,
+  searchError,
   emptyMessage = "No encontramos opciones. Probá con otro texto.",
   inputProps,
   onSearch,
@@ -40,6 +42,8 @@ export default function LocationOptionCombobox({
   required?: boolean;
   showLabel?: boolean;
   loading?: boolean;
+  hasMore?: boolean;
+  searchError?: string;
   emptyMessage?: string;
   inputProps?: ComponentProps<"input">;
   onSearch?: (query: string) => void;
@@ -127,8 +131,8 @@ export default function LocationOptionCombobox({
           <span className="min-w-0 break-words">{option.name}</span>{value?.id === option.id && <Check className="size-4 text-foreground" aria-hidden="true" />}
         </li>)}
       </ul>
-      {loading ? <p role="status" className="px-3 py-4 text-sm text-muted-foreground">Buscando…</p> : shownOptions.length === 0 && <p role="status" className="px-3 py-4 text-sm text-muted-foreground">{emptyMessage}</p>}
-      {options.length > 60 && shownOptions.length === 60 && <p className="px-3 pb-2 text-xs text-muted-foreground">Seguí escribiendo para acotar las opciones.</p>}
+      {loading ? <p role="status" className="px-3 py-4 text-sm text-muted-foreground">Buscando…</p> : searchError ? <p role="alert" className="px-3 py-4 text-sm text-destructive">{searchError}</p> : shownOptions.length === 0 && <p role="status" className="px-3 py-4 text-sm text-muted-foreground">{emptyMessage}</p>}
+      {(hasMore || (options.length > 60 && shownOptions.length === 60)) && <p className="px-3 pb-2 text-xs text-muted-foreground">Seguí escribiendo para acotar las opciones.</p>}
     </div>}
     <FieldError id={`${id}-error`}>{error}</FieldError>
   </div>;

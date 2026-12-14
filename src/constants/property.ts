@@ -38,9 +38,28 @@ export const PROPERTY_SERVICES = {
   electricity: "Luz",
   gas: "Gas",
   water: "Agua",
+  sewer: "Cloacas",
+} as const;
+
+export const BUILDING_AMENITIES = {
+  large_patio: "Patio",
+  balcony: "Balcón",
+  air_conditioning: "Aire acondicionado",
+  heating: "Calefacción",
+  grill: "Parrilla",
+  pool: "Pileta",
+  parking: "Estacionamiento",
+} as const;
+
+export const LAND_AMENITIES = {
+  perimeter_fence: "Cercado perimetral",
+  boundary_walls: "Medianeras",
+  leveled_lot: "Terreno nivelado",
+  corner_lot: "Terreno en esquina",
+  paved_access: "Acceso pavimentado",
 } as const;
 
 export const PROPERTY_AMENITIES = {
-  large_patio: "patio grande",
-  balcony: "balcón",
+  ...BUILDING_AMENITIES,
+  ...LAND_AMENITIES,
 } as const;

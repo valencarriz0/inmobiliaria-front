@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type ComponentProps, type FormEvent } from "react";
-import { CURRENCIES, OPERATION_TYPES, PROPERTY_AMENITIES, PROPERTY_CONDITIONS, PROPERTY_SERVICES, PROPERTY_TYPES } from "../constants/property";
+import { BUILDING_AMENITIES, CURRENCIES, LAND_AMENITIES, OPERATION_TYPES, PROPERTY_CONDITIONS, PROPERTY_SERVICES, PROPERTY_TYPES } from "../constants/property";
 import { useFormValidation } from "../hooks/use-form-validation";
 import { invalidateConfirmedCoordinates } from "../lib/geocoding";
 import { createPropertyFormValues, toPropertyInput } from "../lib/property-form";
 import { isOptionKey, validatePropertyForm } from "../lib/validation";
+import { useDebouncedValue } from "../hooks/use-debounced-value";
 import { getCities, getProvinces } from "../services/locationService";
 import type { City, Province } from "../types/location";
 import type { Property } from "../types/property";
@@ -32,6 +33,9 @@ function optionList<T extends Record<string, string>>(options: T) {
   return Object.keys(options).filter((key): key is Extract<keyof T, string> => isOptionKey(options, key)).map((value) => ({ value, label: options[value] }));
 }
 
+const buildingAmenityOptions = optionList(BUILDING_AMENITIES);
+const landAmenityOptions = optionList(LAND_AMENITIES);
+
 type TextField = { [K in keyof PropertyFormValues]: string extends PropertyFormValues[K] ? K : never }[keyof PropertyFormValues];
 
 const steps = [
@@ -44,15 +48,21 @@ const steps = [
 
 export default function PropertyForm({ initialProperty, submitLabel, onSubmit, onCancel }: PropertyFormProps) {
   const [values, setValues] = useState(() => createPropertyFormValues(initialProperty));
+  const amenityOptions = values.propertyType === "land" ? landAmenityOptions : buildingAmenityOptions;
   const [step, setStep] = useState(0);
   const [imageSelectionError, setImageSelectionError] = useState<string>();
   const [saving, setSaving] = useState(false);
   const [submitError, setSubmitError] = useState<string>();
   const [provinces, setProvinces] = useState<Province[]>([]);
-  const [cities, setCities] = useState<City[]>([]);
+  const [cityQuery, setCityQuery] = useState("");
+  const settledCityQuery = useDebouncedValue(cityQuery);
+  const [cityResult, setCityResult] = useState<{ provinceId: string; query: string; cities: City[]; hasMore?: boolean; error?: string }>();
+  const provinceId = values.provinceId;
+  const query = cityQuery.trim().slice(0, 100);
+  const requestQuery = !query || query === settledCityQuery ? query : undefined;
+  const currentCities = cityResult?.provinceId === provinceId && cityResult.query === query ? cityResult : undefined;
   const [locationsError, setLocationsError] = useState<string>();
   const [loadingLocations, setLoadingLocations] = useState(true);
-  const [loadingCities, setLoadingCities] = useState(false);
   const submitting = useRef(false);
   const { errors, fieldProps, errorId, validateForm, touch } = useFormValidation(() => {
     const validation = validatePropertyForm(values);
@@ -68,21 +78,32 @@ export default function PropertyForm({ initialProperty, submitLabel, onSubmit, o
   }, []);
 
   useEffect(() => {
-    if (!values.provinceId) { setCities([]); setLoadingCities(false); return; }
+    if (!provinceId || requestQuery === undefined) return;
     const controller = new AbortController();
-    setCities([]);
-    setLoadingCities(true);
-    getCities(values.provinceId, controller.signal)
-      .then(({ cities: result }) => setCities(result))
-      .catch(() => { if (!controller.signal.aborted) setLocationsError("No se pudieron cargar las localidades."); })
-      .finally(() => { if (!controller.signal.aborted) setLoadingCities(false); });
+    const { signal } = controller;
+    void getCities(provinceId, signal, { q: requestQuery }).then(({ cities, pagination }) => {
+      if (!signal.aborted) setCityResult({ provinceId, query: requestQuery, cities, hasMore: pagination.totalPages > 1 });
+    }).catch(() => {
+      if (!signal.aborted) setCityResult({ provinceId, query: requestQuery, cities: [], error: "No se pudieron cargar las localidades. Volvé a intentar la búsqueda." });
+    });
     return () => controller.abort();
-  }, [values.provinceId]);
+  }, [provinceId, requestQuery]);
 
   function updateField<K extends keyof PropertyFormValues>(field: K, value: PropertyFormValues[K]) {
     setValues((previous) => field === "street" || field === "number"
       ? invalidateConfirmedCoordinates({ ...previous, [field]: value })
       : { ...previous, [field]: value });
+  }
+
+  function updatePropertyType(propertyType: PropertyFormValues["propertyType"]) {
+    setValues((previous) => {
+      const wasLand = previous.propertyType === "land";
+      const isLand = propertyType === "land";
+      const next = { ...previous, propertyType, amenities: wasLand === isLand ? previous.amenities : [] };
+      if (!isLand) return next;
+
+      return { ...next, rooms: "", bedrooms: "", bathrooms: "", garage: "", age: "", propertyCondition: "", acceptsPets: "" };
+    });
   }
 
   function inputField(field: TextField, label: string, required = false, inputMode?: ComponentProps<"input">["inputMode"], placeholder?: string, disabled = false) {
@@ -151,10 +172,7 @@ export default function PropertyForm({ initialProperty, submitLabel, onSubmit, o
         <div><h2 id="property-basic-title" className="text-xl font-semibold">Empecemos por lo principal</h2><p className="mt-1 text-sm text-muted-foreground">Contanos qué ofrecés y cuál es su valor.</p></div>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div className="sm:col-span-2">{inputField("title", "Título de la publicación", true, undefined, "Ejemplo: Casa familiar con jardín")}</div>
-          {selectField("propertyType", "Tipo de inmueble", values.propertyType, optionList(PROPERTY_TYPES), (value) => {
-            if (value === "land") setValues((previous) => ({ ...previous, propertyType: value, rooms: "", bedrooms: "", bathrooms: "", garage: "", age: "", propertyCondition: "", acceptsPets: "" }));
-            else updateField("propertyType", value);
-          }, true)}
+          {selectField("propertyType", "Tipo de inmueble", values.propertyType, optionList(PROPERTY_TYPES), updatePropertyType, true)}
           {selectField("operationType", "Categoría", values.operationType, optionList(OPERATION_TYPES), (value) => updateField("operationType", value), true)}
           {inputField("price", "Precio", true, "decimal", "Ejemplo: 150000")}
           {selectField("currency", "Moneda", values.currency, CURRENCIES.map((value) => ({ value, label: value })), (value) => updateField("currency", value), true)}
@@ -168,12 +186,20 @@ export default function PropertyForm({ initialProperty, submitLabel, onSubmit, o
             inputProps={fieldProps("provinceId")} options={provinces} value={values.province ? { id: values.provinceId, name: values.province } : undefined}
             error={errors.province || locationsError} disabled={loadingLocations}
             onBlur={() => touch("province")}
-            onChange={(province) => setValues((previous) => invalidateConfirmedCoordinates({ ...previous, provinceId: province?.id ?? "", province: province?.name ?? "", cityId: "", city: "" }))} />}
-          {loadingCities ? <SkeletonStatus label="Cargando localidades..." className="space-y-2"><Skeleton className="h-4 w-20" /><Skeleton className="h-11 w-full" /></SkeletonStatus> : <LocationOptionCombobox id={fieldProps("cityId").id} name="cityId" label="Localidad" placeholder={values.provinceId ? "Escribí para buscar una localidad" : "Primero elegí una provincia"}
-            inputProps={fieldProps("cityId")} options={cities} value={values.city ? { id: values.cityId, name: values.city } : undefined}
-            error={errors.city} disabled={!values.provinceId}
+            onChange={(province) => {
+              setCityQuery("");
+              setValues((previous) => invalidateConfirmedCoordinates({ ...previous, provinceId: province?.id ?? "", province: province?.name ?? "", cityId: "", city: "" }));
+            }} />}
+          <LocationOptionCombobox id={fieldProps("cityId").id} name="cityId" label="Localidad" placeholder={provinceId ? "Escribí para buscar una localidad" : "Primero elegí una provincia"}
+            inputProps={{ ...fieldProps("cityId"), maxLength: 100 }} options={currentCities?.cities ?? []} value={values.city ? { id: values.cityId, name: values.city } : undefined}
+            loading={Boolean(provinceId && !currentCities)} hasMore={currentCities?.hasMore} searchError={currentCities?.error}
+            error={errors.city} disabled={!provinceId}
+            onSearch={(text) => {
+              setCityQuery(text.trim());
+              if (text && values.cityId) setValues((previous) => invalidateConfirmedCoordinates({ ...previous, cityId: "", city: "" }));
+            }}
             onBlur={() => touch("city")}
-            onChange={(city) => setValues((previous) => invalidateConfirmedCoordinates({ ...previous, cityId: city?.id ?? "", city: city?.name ?? "" }))} />}
+            onChange={(city) => setValues((previous) => invalidateConfirmedCoordinates({ ...previous, cityId: city?.id ?? "", city: city?.name ?? "" }))} />
           {inputField("street", "Calle", false, undefined, "Ejemplo: Av. Libertador")}
           {inputField("number", "Altura", false, "numeric", "Ejemplo: 1234")}
         </div>
@@ -204,9 +230,22 @@ export default function PropertyForm({ initialProperty, submitLabel, onSubmit, o
         <fieldset><legend className="mb-3 text-sm font-medium">Servicios disponibles</legend><div className="flex flex-wrap gap-6">
           {optionList(PROPERTY_SERVICES).map(({ value, label }, index) => <Label key={value} className="flex cursor-pointer items-center gap-2"><input {...fieldProps("services")} id={`${fieldProps("services").id}-${index}`} type="checkbox" value={value} checked={values.services.includes(value)} onChange={(event) => updateField("services", event.target.checked ? [...values.services, value] : values.services.filter((service) => service !== value))} className="size-4" /><span className="text-sm">{label}</span></Label>)}
         </div><FieldError id={errorId("services")}>{errors.services}</FieldError></fieldset>
-        <fieldset><legend className="mb-3 text-sm font-medium">Comodidades</legend><div className="flex flex-wrap gap-6">
-          {optionList(PROPERTY_AMENITIES).map(({ value, label }, index) => <Label key={value} className="flex cursor-pointer items-center gap-2"><input {...fieldProps("amenities")} id={`${fieldProps("amenities").id}-${index}`} type="checkbox" value={value} checked={values.amenities.includes(value)} onChange={(event) => updateField("amenities", event.target.checked ? [...values.amenities, value] : values.amenities.filter((amenity) => amenity !== value))} className="size-4" /><span className="text-sm">{label}</span></Label>)}
-        </div><FieldError id={errorId("amenities")}>{errors.amenities}</FieldError></fieldset>
+        <fieldset>
+          <legend className="mb-3 text-sm font-medium">Comodidades</legend>
+          <div className="flex flex-wrap gap-6">
+            {values.propertyType && amenityOptions.map(({ value, label }) => (
+              <Label key={value} className="flex cursor-pointer items-center gap-2">
+                <input {...fieldProps("amenities")} id={`${fieldProps("amenities").id}-${value}`} type="checkbox"
+                  value={value} checked={values.amenities.includes(value)} className="size-4"
+                  onChange={(event) => updateField("amenities", event.target.checked
+                    ? [...values.amenities, value]
+                    : values.amenities.filter((amenity) => amenity !== value))} />
+                <span className="text-sm">{label}</span>
+              </Label>
+            ))}
+          </div>
+          <FieldError id={errorId("amenities")}>{errors.amenities}</FieldError>
+        </fieldset>
         <div><Label htmlFor={fieldProps("description").id} className="mb-1 block text-sm font-medium">Descripción <span className="text-destructive">*</span></Label><Textarea {...fieldProps("description")} required aria-required placeholder="Ejemplo: Hermosa casa ubicada en una zona tranquila..." rows={5} value={values.description} onChange={(event) => updateField("description", event.target.value)} className="border-border bg-background shadow-none" /><FieldError id={errorId("description")}>{errors.description}</FieldError></div>
         <PropertyImages images={values.images} onChange={(images) => { updateField("images", images); setImageSelectionError(undefined); touch("images"); }} onSelectionError={(error) => { setImageSelectionError(error); touch("images"); }} fieldProps={fieldProps("images")} error={errors.images} errorId={errorId("images")} />
       </section>}

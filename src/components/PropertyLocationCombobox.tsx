@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { MapPin, X } from "lucide-react";
-import { getCities, getProvinces, searchLocations } from "../services/locationService";
+import { getCity, getProvinces, searchLocations } from "../services/locationService";
 import type { LocationSearchResult } from "../types/location";
 import type { PropertySearchValues } from "../types/property-search";
 import { Input } from "./ui/input";
@@ -49,9 +49,8 @@ export default function PropertyLocationCombobox({ value, onChange, onBlur, erro
       }).catch(() => undefined);
     }
     if (cityId && !city) {
-      getCities(undefined, controller.signal).then(({ cities }) => {
-        const match = cities.find((item) => item.id === cityId);
-        if (match && !controller.signal.aborted) setResolvedLocation({ province: match.provinceName, city: match.name, provinceId, cityId });
+      getCity(cityId, controller.signal).then(({ city }) => {
+        if (!controller.signal.aborted) setResolvedLocation({ province: city.provinceName, city: city.name, provinceId, cityId });
       }).catch(() => undefined);
     }
     return () => controller.abort();

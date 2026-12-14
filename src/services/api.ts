@@ -79,3 +79,11 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
   }
   return payload as T;
 }
+
+export function queryString(values: Record<string, string | number | boolean | undefined>) {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(values)) {
+    if (value !== undefined && value !== "") params.set(key, String(value));
+  }
+  return params.size ? `?${params}` : "";
+}

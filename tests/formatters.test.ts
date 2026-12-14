@@ -17,7 +17,7 @@ test("ubicación y características representan los datos de las tarjetas", asyn
   assert.ok(apartment);
   assert.equal(formatLocation(house.location), "Córdoba, Argentina");
   assert.equal(formatLocation(apartment.location), "La Plata, Buenos Aires, Argentina");
-  assert.equal(formatCharacteristics(house).join(", "), "3 habitaciones, 2 baños, 150 m², patio grande");
+  assert.equal(formatCharacteristics(house).join(", "), "3 habitaciones, 2 baños, 150 m², Patio");
   assert.equal(formatCharacteristics(apartment).join(", "), "1 habitación, 1 baño, 50 m²");
 });
 

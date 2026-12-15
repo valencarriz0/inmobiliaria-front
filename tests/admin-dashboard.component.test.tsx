@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -25,6 +25,8 @@ const requestCorrectionMock = vi.hoisted(() => vi.fn());
 const revokePublishingMock = vi.hoisted(() => vi.fn());
 const sendRecoveryMock = vi.hoisted(() => vi.fn());
 const applicationsMock = vi.hoisted(() => vi.fn());
+const approveApplicationMock = vi.hoisted(() => vi.fn());
+const rejectApplicationMock = vi.hoisted(() => vi.fn());
 const publisherPropertyMock = vi.hoisted(() => vi.fn());
 const publisherPropertyHistoryMock = vi.hoisted(() => vi.fn());
 const publisherConsultationsMock = vi.hoisted(() => vi.fn());
@@ -51,8 +53,8 @@ vi.mock("../src/services/adminService", () => ({ adminService: {
 } }));
 vi.mock("../src/services/publisherApplicationService", () => ({
   getAdminPublisherApplications: applicationsMock,
-  approvePublisherApplication: vi.fn(),
-  rejectPublisherApplication: vi.fn(),
+  approvePublisherApplication: approveApplicationMock,
+  rejectPublisherApplication: rejectApplicationMock,
 }));
 vi.mock("../src/services/publisherPropertyService", () => ({ publisherPropertyService: { detail: publisherPropertyMock, history: publisherPropertyHistoryMock } }));
 vi.mock("../src/services/consultationService", () => ({ consultationService: { publisher: publisherConsultationsMock } }));
@@ -63,6 +65,11 @@ const adminUser = {
   id: "u1", firstName: "Ana", lastName: "Pérez", email: "ana@example.com", phone: "2215551212",
   role: "interested", accountStatus: "active", createdAt: "2026-01-10T12:00:00Z",
   emailVerifiedAt: "2026-01-10T12:30:00Z", publisherProfile: null,
+};
+const pendingApplication = {
+  id: "a1", userId: "u1", publisherType: "individual", taxId: "20123456789", agencyName: null, phone: "2215551212",
+  status: "pending", reviewedAt: null, reviewedBy: null, rejectionReason: null, applicant: adminUser,
+  createdAt: "2026-02-10T12:00:00Z", updatedAt: "2026-02-10T12:00:00Z",
 };
 
 const property = {
@@ -81,8 +88,13 @@ describe("diseño del panel administrador", () => {
   beforeEach(() => {
     adminPropertyHistoryMock.mockResolvedValue({ history: [], pagination: paginationFor(0, 1, 5) });
     publisherPropertyHistoryMock.mockResolvedValue({ history: [], pagination: paginationFor(0, 1, 5) });
+    applicationsMock.mockResolvedValue({ applications: [], pagination: paginationFor(0) });
   });
-  afterEach(() => vi.resetAllMocks());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    vi.resetAllMocks();
+  });
 
   it("retira permisos con motivo obligatorio y muestra el nuevo rol y el historial", async () => {
     const publisher = {
@@ -143,11 +155,10 @@ describe("diseño del panel administrador", () => {
     const rejectedUser = { ...adminUser, id: "u3", firstName: "Carla", lastName: "Sosa" };
     usersMock.mockResolvedValueOnce({ users: [adminUser, otherUser], pagination: paginationFor(2) })
       .mockResolvedValueOnce({ users: [otherUser, adminUser], pagination: paginationFor(2) });
-    const application = { id: "a1", userId: "u1", publisherType: "individual", taxId: "20123456789", agencyName: null, phone: "2215551212", status: "pending", reviewedAt: null, reviewedBy: null, rejectionReason: null, createdAt: "2026-02-10T12:00:00Z", updatedAt: "2026-02-10T12:00:00Z", applicant: adminUser };
     const applications = [
-      { ...application, id: "a2", userId: "u2", status: "approved", createdAt: "2026-02-11T12:00:00Z", applicant: otherUser },
-      { ...application, id: "a3", userId: "u3", status: "rejected", createdAt: "2026-02-10T13:00:00Z", applicant: rejectedUser },
-      application,
+      { ...pendingApplication, id: "a2", userId: "u2", status: "approved", createdAt: "2026-02-11T12:00:00Z", applicant: otherUser },
+      { ...pendingApplication, id: "a3", userId: "u3", status: "rejected", createdAt: "2026-02-10T13:00:00Z", applicant: rejectedUser },
+      pendingApplication,
     ];
     applicationsMock.mockImplementation(async (status, _signal, { sort, page }) => {
       const matches = (status === "all" ? [...applications] : applications.filter((item) => item.status === status)).sort((left, right) =>
@@ -168,36 +179,97 @@ describe("diseño del panel administrador", () => {
     expect(usersMock).toHaveBeenLastCalledWith({ page: "1", limit: "20", sort: "alphabetical" }, expect.any(AbortSignal));
     expect((await screen.findAllByRole("article"))[0].textContent).toContain("Bruno Acosta");
 
-    await user.click(screen.getByRole("tab", { name: "Solicitudes de publicadores" }));
+    const applicationsTab = await screen.findByRole("tab", { name: "Solicitudes de publicadores", description: "1 solicitud pendiente" });
+    await user.click(applicationsTab);
     expect(screen.getByRole("tab", { name: "Solicitudes de publicadores" }).getAttribute("aria-selected")).toBe("true");
-    expect((await screen.findByText("Ana Pérez")).closest(".admin-application-card")).toBeTruthy();
-    expect(applicationsMock).toHaveBeenCalledWith("all", expect.any(AbortSignal), { sort: "oldest", page: 1 });
+    const cards = await screen.findAllByRole("article");
+    expect(cards.map((card) => within(card).getByRole("heading", { level: 3 }).textContent)).toEqual(["Bruno Acosta", "Carla Sosa", "Ana Pérez"]);
+    const pendingCard = cards[2];
+    expect([...container.querySelectorAll(".admin-application-card.is-pending")]).toEqual([pendingCard]);
+    const pendingActions = within(pendingCard);
+    const reject = pendingActions.getByRole("button", { name: "Rechazar" });
+    const approve = pendingActions.getByRole("button", { name: "Aprobar" });
+    expect(pendingActions.getAllByRole("button")).toEqual([reject, approve]);
+    expect(reject.parentElement).toBe(approve.parentElement);
+    expect(approve.parentElement?.classList.contains("justify-end")).toBe(true);
+    expect(approve.parentElement?.parentElement).toBe(pendingCard.lastElementChild);
+    expect(applicationsMock).toHaveBeenCalledWith("all", expect.any(AbortSignal), { sort: "recent", page: 1 });
     const statusFilter = screen.getByRole("combobox", { name: "Filtrar solicitudes por estado" });
     expect(statusFilter.textContent).toBe("Todas");
-    expect(screen.getAllByRole("article")).toHaveLength(3);
-    expect(screen.getAllByRole("article")[0].textContent).toContain("Ana Pérez");
-    screen.getByRole("combobox", { name: "Ordenar solicitudes" }).focus();
+    const applicationSort = screen.getByRole("combobox", { name: "Ordenar solicitudes" });
+    expect(applicationSort.textContent).toBe("Más recientes");
+    applicationSort.focus();
     await user.keyboard("{Enter}");
-    await user.click(await screen.findByRole("option", { name: "Más recientes" }));
-    await waitFor(() => expect(screen.getAllByRole("article")[0].textContent).toContain("Bruno Acosta"));
+    await user.click(await screen.findByRole("option", { name: "Más antiguas" }));
+    await waitFor(() => expect(screen.getAllByRole("article")[0].textContent).toContain("Ana Pérez"));
 
     statusFilter.focus();
     await user.keyboard("{Enter}");
     await user.click(await screen.findByRole("option", { name: "Rechazada" }));
-    expect(applicationsMock).toHaveBeenLastCalledWith("rejected", expect.any(AbortSignal), { sort: "recent", page: 1 });
+    expect(applicationsMock).toHaveBeenLastCalledWith("rejected", expect.any(AbortSignal), { sort: "oldest", page: 1 });
     expect((await screen.findByRole("article")).textContent).toContain("Carla Sosa");
     expect(screen.queryByRole("button", { name: "Aprobar" })).toBeNull();
+    expect(within(applicationsTab).getByText("1")).toBeTruthy();
 
     statusFilter.focus();
     await user.keyboard("{Enter}");
     await user.click(await screen.findByRole("option", { name: "Todas" }));
-    expect(applicationsMock).toHaveBeenLastCalledWith("all", expect.any(AbortSignal), { sort: "recent", page: 1 });
+    expect(applicationsMock).toHaveBeenLastCalledWith("all", expect.any(AbortSignal), { sort: "oldest", page: 1 });
     expect(await screen.findAllByRole("article")).toHaveLength(3);
 
     await user.click(screen.getByRole("tab", { name: "Publicaciones" }));
     expect(screen.getByRole("tab", { name: "Publicaciones" }).getAttribute("aria-selected")).toBe("true");
     expect(await screen.findByText("No hay publicaciones que coincidan con la búsqueda.")).toBeTruthy();
     expect(container.querySelector(".admin-publications-panel")).toBeTruthy();
+  });
+
+  it("muestra el total de pendientes y detecta solicitudes nuevas desde otra pestaña del panel", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+    usersMock.mockResolvedValue({ users: [], pagination: paginationFor(0) });
+    let pendingTotal = 21;
+    applicationsMock.mockImplementation(async () => ({
+      applications: [pendingApplication], pagination: paginationFor(pendingTotal, 1, 1),
+    }));
+    render(<MemoryRouter initialEntries={["/admin?tab=users"]}><AdminDashboard /></MemoryRouter>);
+
+    const tab = await screen.findByRole("tab", { name: "Solicitudes de publicadores", description: "21 solicitudes pendientes" });
+    expect(within(tab).getByText("21")).toBeTruthy();
+    expect(applicationsMock).toHaveBeenCalledExactlyOnceWith("pending", expect.any(AbortSignal), { limit: 1 });
+
+    pendingTotal = 22;
+    await act(() => vi.advanceTimersByTimeAsync(30_000));
+    expect(within(tab).getByText("22")).toBeTruthy();
+  });
+
+  it("actualiza el contador al aprobar o rechazar y lo oculta si no quedan pendientes", async () => {
+    const applications = [pendingApplication, {
+      ...pendingApplication, id: "a2", userId: "u2", applicant: { ...adminUser, id: "u2", firstName: "Bruno", lastName: "Acosta" },
+    }];
+    applicationsMock.mockImplementation(async (status, _signal, { limit, page }) => {
+      const matches = status === "pending" ? applications.filter((item) => item.status === "pending") : applications;
+      return { applications: matches.slice(0, limit), pagination: paginationFor(matches.length, page, limit) };
+    });
+    approveApplicationMock.mockImplementation(async () => { applications[0] = { ...applications[0], status: "approved" }; });
+    rejectApplicationMock.mockImplementation(async () => { applications[1] = { ...applications[1], status: "rejected" }; });
+    const user = userEvent.setup();
+    render(<MemoryRouter initialEntries={["/admin?tab=applications"]}><AdminDashboard /></MemoryRouter>);
+
+    const tabName = "Solicitudes de publicadores";
+    const tab = await screen.findByRole("tab", { name: tabName, description: "2 solicitudes pendientes" });
+    const [first] = await screen.findAllByRole("article");
+    await user.click(within(first).getByRole("button", { name: "Aprobar" }));
+    const approval = screen.getByRole("alertdialog", { name: "¿Aprobar solicitud?" });
+    await user.click(within(approval).getByRole("button", { name: "Aprobar" }));
+    expect(approveApplicationMock).toHaveBeenCalledWith("a1");
+    expect(await screen.findByRole("tab", { name: tabName, description: "1 solicitud pendiente" })).toBe(tab);
+
+    await user.click(await screen.findByRole("button", { name: "Rechazar" }));
+    const rejection = screen.getByRole("dialog", { name: "Rechazar solicitud" });
+    await user.click(within(rejection).getByRole("button", { name: "Confirmar rechazo" }));
+    expect(rejectApplicationMock).toHaveBeenCalledWith("a2", "");
+    await waitFor(() => expect(tab.getAttribute("aria-describedby")).toBeNull());
+    expect(tab.textContent).toBe(tabName);
   });
 
   it("busca en todo el listado, vuelve a la primera página y muestra los datos de cada rol", async () => {
@@ -374,7 +446,7 @@ describe("diseño del panel administrador", () => {
   it("muestra los rechazos de solicitudes de publicador en el historial del usuario", async () => {
     const reviewedAt = "2026-02-01T14:00:00.000Z";
     const admin = { id: "admin-1", firstName: "Nora", lastName: "Gómez" };
-    userDetailMock.mockResolvedValue({ user: adminUser, publisherStats: null, publications: [], pagination: paginationFor(0, 1, 10) });
+    userDetailMock.mockResolvedValue({ user: adminUser, pendingPublisherApplication: null, publisherStats: null, publications: [], pagination: paginationFor(0, 1, 10) });
     userHistoryMock.mockResolvedValue({
       history: [
         { id: "a2", action: "publisher_application_rejected", details: { rejectionReason: "El CUIT es incorrecto." }, admin, createdAt: reviewedAt },
@@ -393,6 +465,44 @@ describe("diseño del panel administrador", () => {
     expect(withReason.querySelector("time")?.dateTime).toBe(reviewedAt);
     expect(within(withReason).getByText("El CUIT es incorrecto.")).toBeTruthy();
     expect(within(withoutReason).queryByText("Motivo del rechazo")).toBeNull();
+    expect(screen.queryByRole("link", { name: "Ver solicitud" })).toBeNull();
+  });
+
+  it("muestra la solicitud pendiente del usuario y abre esa solicitud aunque no figure en la primera página", async () => {
+    const target = { ...pendingApplication, id: "d13ebc1c-a4a0-4d2f-bbfc-8b8e3ca2a621" };
+    const otherApplication = { ...pendingApplication, id: "a2", applicant: { ...adminUser, firstName: "Bruno", lastName: "Acosta" } };
+    userDetailMock.mockResolvedValue({
+      user: adminUser,
+      pendingPublisherApplication: { id: target.id, createdAt: target.createdAt },
+      publisherStats: null,
+      publications: [],
+      pagination: paginationFor(0),
+    });
+    userHistoryMock.mockResolvedValue({ history: [], pagination: paginationFor(0) });
+    applicationsMock.mockImplementation(async (_status, _signal, { applicationId, limit, page }) => {
+      if (applicationId === target.id) return { applications: [target], pagination: paginationFor(1, page, limit) };
+      return { applications: [otherApplication], pagination: paginationFor(21, page, limit) };
+    });
+    const user = userEvent.setup();
+    render(<MemoryRouter initialEntries={["/admin/users/u1"]}><Routes>
+      <Route path="/admin/users/:id" element={<AdminUserDetail />} />
+      <Route path="/admin" element={<AdminDashboard />} />
+    </Routes></MemoryRouter>);
+
+    const notice = await screen.findByRole("article");
+    expect(within(notice).getByRole("heading", { name: "Solicitud de publicador" })).toBeTruthy();
+    expect(within(notice).getByText("Pendiente")).toBeTruthy();
+    expect(notice.querySelector("time")?.dateTime).toBe(target.createdAt);
+    await user.click(within(notice).getByRole("link", { name: "Ver solicitud" }));
+
+    const [application] = await screen.findAllByRole("article");
+    expect(within(application).getByRole("heading", { name: "Ana Pérez" })).toBeTruthy();
+    expect(within(application).getByRole("button", { name: "Aprobar" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Bruno Acosta" })).toBeNull();
+    expect(applicationsMock).toHaveBeenCalledWith("all", expect.any(AbortSignal), { applicationId: target.id, sort: "recent", page: 1 });
+
+    await user.click(screen.getByRole("link", { name: "Ver todas las solicitudes" }));
+    expect(await screen.findByRole("heading", { name: "Bruno Acosta" })).toBeTruthy();
   });
 
   it("abre una publicación al tocar el estado de su tarjeta y vuelve al detalle del usuario", async () => {
@@ -492,7 +602,7 @@ describe("diseño del panel administrador", () => {
 
     await user.click(screen.getByRole("link", { name: "Ver solicitudes" }));
     expect(await screen.findByRole("heading", { name: "Revisión de solicitudes" })).toBeTruthy();
-    expect(applicationsMock).toHaveBeenCalledWith("all", expect.any(AbortSignal), { sort: "oldest", page: 1 });
+    expect(applicationsMock).toHaveBeenCalledWith("all", expect.any(AbortSignal), { sort: "recent", page: 1 });
   });
 
   it("muestra actividad y nombre del titular en el detalle y los conserva al pausar", async () => {

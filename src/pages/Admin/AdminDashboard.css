@@ -29,6 +29,18 @@
   min-width: 150px;
 }
 
+.admin-application-card.is-pending {
+  --muted-foreground: color-mix(in srgb, var(--foreground) 78%, var(--background));
+  border-color: color-mix(in srgb, #d69b2e 52%, var(--border));
+  border-inline-start: 4px solid #d69b2e;
+  background-color: color-mix(in srgb, #ffedc4 30%, var(--background));
+}
+
+.admin-application-status.is-pending {
+  color: #764d15;
+  font-weight: 700;
+}
+
 .admin-card-details {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
@@ -195,11 +207,6 @@
 .admin-role-badge.is-admin {
   background: var(--muted);
   color: var(--foreground);
-}
-
-.admin-application-status.is-approved {
-  background: #c9f3df;
-  color: #23754d;
 }
 
 .admin-publication-details {

@@ -2,6 +2,7 @@ import type { Pagination } from "./pagination.ts";
 import type { Currency, OperationType, PropertyType, PublicationStatus } from "./property";
 import type { StatisticsPeriod } from "../lib/statistics";
 import type { PropertyModerationReason } from "../constants/property-moderation";
+import type { PublisherApplication } from "./publisher-application";
 import type { PublicationActivity, PublisherPropertyDto, PropertyHistoryEntry } from "./publisher-property";
 import type { AuthUser, PublisherProfile } from "./user";
 export type { Pagination } from "./pagination.ts";
@@ -25,6 +26,7 @@ export type AdminUserDetail = Omit<AdminListedUser, "publisherProfile"> & { publ
 export interface AdminUserDetailResponse {
   pagination: Pagination;
   user: AdminUserDetail;
+  pendingPublisherApplication: Pick<PublisherApplication, "id" | "createdAt"> | null;
   publisherStats: {
     activeProperties: number;
     pausedProperties: number;

@@ -625,7 +625,8 @@
   white-space: nowrap;
 }
 
-.publisher-status.is-active {
+.publisher-status.is-active,
+.publisher-status.is-approved {
   background: #c9f3df;
   color: #23754d;
 }

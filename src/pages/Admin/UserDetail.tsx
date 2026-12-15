@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowRight, ChevronRight, CircleAlert, ClipboardPen, Eye, Heart, History, House, ImageIcon, Mail, MessageCircle, Pause, ShieldMinus } from "lucide-react";
+import { ArrowRight, ChevronRight, CircleAlert, ClipboardPen, Clock3, Eye, Heart, History, House, ImageIcon, Mail, MessageCircle, Pause, ShieldMinus } from "lucide-react";
 import ActivityCard from "../../components/ActivityCard";
 import BotonVolver from "../../components/BotonVolver";
 import HeaderUser from "../../components/HeaderUser";
@@ -18,6 +18,7 @@ import { Textarea } from "../../components/ui/textarea";
 import { PUBLICATION_STATUSES } from "../../constants/property";
 import { adminUserError, profileCorrectionLabels, publisherRevocationHistoryLabels, publisherRevocationReasonLabels } from "../../lib/admin-user";
 import { formatPublicLocation } from "../../lib/formatters";
+import { publisherApplicationStatusLabels } from "../../lib/publisher-application";
 import { usePageRequest } from "../../hooks/use-page-request";
 import { adminService } from "../../services/adminService";
 import type { AdminUserDetail, AdminUserDetailResponse, AdminUserHistoryEntry, ProfileCorrectionField, PublisherRevocationReason } from "../../types/admin";
@@ -216,6 +217,7 @@ function UserDetailContent({ id }: { id: string }) {
   </div>;
 
   const user = revokedUser ?? detail.user;
+  const pendingApplication = detail.pendingPublisherApplication;
   const name = `${user.firstName} ${user.lastName}`;
   const initials = `${user.firstName.trim().charAt(0)}${user.lastName.trim().charAt(0)}`.toLocaleUpperCase("es-AR");
   const correction = action === "correction";
@@ -307,6 +309,22 @@ function UserDetailContent({ id }: { id: string }) {
         </p>}
       </div>}
     </section>
+    {pendingApplication && <ActivityCard
+      compact
+      heading="h2"
+      className="admin-application-card is-pending"
+      icon={<Clock3 size={18} aria-hidden="true" />}
+      title="Solicitud de publicador"
+      status={<span className="publisher-status admin-application-status is-pending">{publisherApplicationStatusLabels.pending}</span>}
+      summary={<p className="mt-1 text-sm text-muted-foreground">
+        Enviada el <time dateTime={pendingApplication.createdAt}>{dateAndTime.format(new Date(pendingApplication.createdAt))}</time>
+      </p>}
+      actions={<Button asChild variant="outline" size="sm" className={`ml-auto ${outlineButtonClass}`}>
+        <Link to={`/admin?${new URLSearchParams({ tab: "applications", applicationId: pendingApplication.id })}`}>
+          Ver solicitud <ArrowRight aria-hidden="true" />
+        </Link>
+      </Button>}
+    />}
     {!revokedUser && <PublisherPublications detail={detail} page={page} onPageChange={setPage} loading={loading} error={error} retry={refresh} />}
     <UserHistory version={historyRevision} id={id} />
     <Dialog open={Boolean(action)} onOpenChange={(open) => { if (!open && !saving) setAction(undefined); }}>

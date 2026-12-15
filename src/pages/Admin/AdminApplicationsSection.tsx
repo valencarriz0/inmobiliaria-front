@@ -1,4 +1,5 @@
 import { useCallback, useState, type FormEvent } from "react";
+import { Link } from "react-router-dom";
 import { Building2, Check, IdCard, Mail, Phone, UserRound, X } from "lucide-react";
 import ActivityCard from "../../components/ActivityCard";
 import { CardListSkeleton } from "../../components/LoadingSkeletons";
@@ -17,7 +18,7 @@ import { approvePublisherApplication, getAdminPublisherApplications, rejectPubli
 import type { PublisherApplicationStatus, PublisherApplicationStatusFilter, PublisherApplicationWithApplicant } from "../../types/publisher-application";
 
 const statuses: PublisherApplicationStatus[] = ["pending", "approved", "rejected", "revoked"];
-const sortOptions = [["oldest", "Más antiguas"], ["recent", "Más recientes"]] as const;
+const sortOptions = [["recent", "Más recientes"], ["oldest", "Más antiguas"]] as const;
 type ApplicationSort = typeof sortOptions[number][0];
 const emptyStatusLabels: Record<PublisherApplicationStatus, string> = { pending: "pendientes", approved: "aprobadas", rejected: "rechazadas", revoked: "con permiso retirado" };
 const message = (error: unknown) => error instanceof ApiError ? error.message : "No se pudo completar la operación. Intentá nuevamente.";
@@ -26,9 +27,9 @@ function initials(item: PublisherApplicationWithApplicant) {
   return `${item.applicant.firstName.charAt(0)}${item.applicant.lastName.charAt(0)}`.toUpperCase();
 }
 
-export function AdminApplicationsSection() {
+export function AdminApplicationsSection({ applicationId, onApplicationResolved }: { applicationId?: string; onApplicationResolved: () => void }) {
   const [status, setStatus] = useState<PublisherApplicationStatusFilter>("all");
-  const [sort, setSort] = useState<ApplicationSort>("oldest");
+  const [sort, setSort] = useState<ApplicationSort>("recent");
   const [page, setPage] = useState(1);
   const [actionError, setActionError] = useState("");
   const [notice, setNotice] = useState("");
@@ -38,11 +39,13 @@ export function AdminApplicationsSection() {
   const [reason, setReason] = useState("");
 
   const load = useCallback((signal: AbortSignal) =>
-    getAdminPublisherApplications(status, signal, { sort, page }), [status, sort, page]);
+    getAdminPublisherApplications(status, signal, { sort, page, ...(applicationId && { applicationId }) }), [status, sort, page, applicationId]);
   const { data, previousData, loading, error, refresh } = usePageRequest(load, {
     page, onPageChange: setPage, errorMessage: "No se pudieron cargar las solicitudes.",
   });
   const applications = data?.applications ?? [];
+  const emptyMessage = applicationId ? "No se encontró la solicitud."
+    : status === "all" ? "No hay solicitudes para mostrar." : `No hay solicitudes ${emptyStatusLabels[status]}.`;
 
   const approve = async () => {
     if (!approving || resolving) return;
@@ -54,6 +57,7 @@ export function AdminApplicationsSection() {
       setApproving(null);
       setNotice("Solicitud aprobada correctamente.");
       refresh();
+      onApplicationResolved();
     } catch (err) {
       setActionError(message(err));
     } finally {
@@ -73,6 +77,7 @@ export function AdminApplicationsSection() {
       setReason("");
       setNotice("Solicitud rechazada correctamente.");
       refresh();
+      onApplicationResolved();
     } catch (err) {
       setActionError(message(err));
     } finally {
@@ -83,7 +88,9 @@ export function AdminApplicationsSection() {
   return <section className="admin-management-panel admin-applications-panel" aria-labelledby="admin-applications-title">
     <div className="publisher-panel-heading">
       <div><h2 id="admin-applications-title">Revisión de solicitudes</h2><p>Altas para propietarios e inmobiliarias</p></div>
-      <div className="flex flex-wrap items-center gap-3">
+      {applicationId ? (
+        <Button asChild variant="outline"><Link to="/admin?tab=applications">Ver todas las solicitudes</Link></Button>
+      ) : <div className="flex flex-wrap items-center gap-3">
         <div className="publisher-listing-sort-control admin-application-filter">
           <label htmlFor="admin-application-status">Estado</label>
           <Select value={status} onValueChange={(value) => { setStatus(value as PublisherApplicationStatusFilter); setPage(1); setNotice(""); setActionError(""); }}>
@@ -95,27 +102,29 @@ export function AdminApplicationsSection() {
           </Select>
         </div>
         {Boolean((data ?? previousData)?.pagination.total) && <SortControl label="Ordenar solicitudes" value={sort} options={sortOptions} onChange={(value) => { setSort(value); setPage(1); }} />}
-      </div>
+      </div>}
     </div>
 
     {notice && <p className="admin-success-notice" role="status">{notice}</p>}
     {actionError && <p role="alert" className="admin-inline-error">{actionError}</p>}
     {error && <div className="publisher-empty-state publisher-consultation-error" role="alert"><span>{error}</span><Button variant="outline" onClick={refresh}>Reintentar</Button></div>}
     {loading ? <CardListSkeleton label="Cargando solicitudes..." count={3} /> : !error && applications.length === 0 ? (
-      <div className="publisher-empty-state" role="status"><UserRound size={22} /><span>{status === "all" ? "No hay solicitudes para mostrar." : `No hay solicitudes ${emptyStatusLabels[status]}.`}</span></div>
+      <div className="publisher-empty-state" role="status"><UserRound size={22} /><span>{emptyMessage}</span></div>
     ) : !error && <div className="grid content-start gap-4">
       {applications.map((item) => <ActivityCard
         key={item.id}
-        className="admin-application-card"
+        className={`admin-application-card${item.status === "pending" ? " is-pending" : ""}`}
         heading="h3"
         icon={<span className="text-sm font-semibold">{initials(item)}</span>}
         title={`${item.applicant.firstName} ${item.applicant.lastName}`}
         summary={<p className="mt-1 text-sm text-muted-foreground"><time dateTime={item.createdAt}>{formatDate(item.createdAt)}</time></p>}
         status={<span className={`publisher-status admin-application-status is-${item.status}`}>{publisherApplicationStatusLabels[item.status]}</span>}
-        actions={item.status === "pending" && <>
-          <Button type="button" disabled={resolving === item.id} onClick={() => setApproving(item)}><Check aria-hidden="true" /> Aprobar</Button>
-          <Button type="button" variant="ghost" disabled={resolving === item.id} onClick={() => { setRejecting(item); setReason(""); }}><X aria-hidden="true" /> Rechazar</Button>
-        </>}
+        actions={item.status === "pending" && (
+          <div className="ml-auto flex flex-wrap justify-end gap-2">
+            <Button type="button" variant="outline" disabled={resolving === item.id} onClick={() => { setRejecting(item); setReason(""); }}><X aria-hidden="true" /> Rechazar</Button>
+            <Button type="button" disabled={resolving === item.id} onClick={() => setApproving(item)}><Check aria-hidden="true" /> Aprobar</Button>
+          </div>
+        )}
       >
         <dl className="admin-card-details">
           <div><dt><Mail size={14} aria-hidden="true" />Email</dt><dd>{item.applicant.email}</dd></div>

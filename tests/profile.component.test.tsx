@@ -5,8 +5,10 @@ import { expect, it, vi } from "vitest";
 import Profile from "../src/pages/User/Profile";
 import { ApiError } from "../src/services/api";
 
-const { changePassword, logout, updateProfile, resignPublishing, currentRole } = vi.hoisted(() => ({
+const { changePassword, logout, updateProfile, resignPublishing, currentRole, refreshUser, getMyPublisherApplication } = vi.hoisted(() => ({
   changePassword: vi.fn(), logout: vi.fn(), updateProfile: vi.fn(), resignPublishing: vi.fn(), currentRole: vi.fn(() => "publisher"),
+  refreshUser: vi.fn(async () => null),
+  getMyPublisherApplication: vi.fn().mockResolvedValue({ application: null }),
 }));
 
 vi.mock("../src/hooks/use-auth", () => ({
@@ -16,12 +18,30 @@ vi.mock("../src/hooks/use-auth", () => ({
     logout,
     updateProfile,
     resignPublishing,
+    refreshUser,
   }),
 }));
 vi.mock("../src/components/HeaderUser", () => ({ default: () => null }));
-vi.mock("../src/services/publisherApplicationService", () => ({
-  getMyPublisherApplication: async () => ({ application: null }),
-}));
+vi.mock("../src/services/publisherApplicationService", () => ({ getMyPublisherApplication }));
+
+it.each([
+  ["pending", "Pendiente"],
+  ["approved", "Aprobada"],
+  ["rejected", "Rechazada"],
+  ["revoked", "Permiso retirado"],
+])("muestra el badge de la solicitud con estado %s", async (status, label) => {
+  currentRole.mockReturnValue("interested");
+  getMyPublisherApplication.mockResolvedValueOnce({ application: { status } });
+  try {
+    render(<MemoryRouter initialEntries={["/profile"]}><Profile /></MemoryRouter>);
+
+    const badge = await screen.findByText(label);
+    expect(badge.classList.contains("publisher-status")).toBe(true);
+    expect(badge.classList.contains(`is-${status}`)).toBe(true);
+  } finally {
+    currentRole.mockReturnValue("publisher");
+  }
+});
 
 it("pide confirmación antes de la baja y muestra el nuevo rol al completarla", async () => {
   const app = <MemoryRouter initialEntries={["/profile"]}><Profile /></MemoryRouter>;

@@ -185,7 +185,9 @@ export default function Profile() {
         <ProfileCardHeading icon={House} title="Publicar propiedades" description="Solicitá la habilitación para publicar desde esta cuenta." />
         <CardContent className="space-y-3 px-4 text-sm sm:px-5">
           {isLoadingApplication ? <SkeletonStatus label="Consultando el estado de tu solicitud..."><Skeleton className="h-10 w-44" /></SkeletonStatus> : applicationError ? <><p role="alert">{applicationError}</p><Button variant="outline" onClick={() => void loadApplication()}>Reintentar</Button></> : !application ? <Button asChild><Link to="/become-publisher">Quiero publicar propiedades</Link></Button> : <>
-            <p className="font-medium">Estado: {publisherApplicationStatusLabels[application.status]}</p>
+            <p className="flex flex-wrap items-center gap-2 font-medium">
+              Estado: <span className={`publisher-status is-${application.status}`}>{publisherApplicationStatusLabels[application.status]}</span>
+            </p>
             {application.status === "pending" && <p className="text-muted-foreground">Tu solicitud está pendiente de revisión.</p>}
             {application.status === "approved" && <><p className="text-muted-foreground">Tu solicitud fue aprobada. Actualizamos tu sesión para habilitar las herramientas de publicador.</p><Button asChild><Link to="/dashboard">Ir al panel de publicador</Link></Button></>}
             {application.status === "revoked" && <Button asChild><Link to="/become-publisher">Volver a solicitar</Link></Button>}

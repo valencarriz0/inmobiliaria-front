@@ -83,18 +83,20 @@ test("la solicitud autenticada usa POST, Bearer y no envía identidad ni contras
   }));
 });
 
-test("getMe y listado administrativo usan GET con token y estado", async () => {
+test("getMe y listado administrativo usan GET con token, estado e identificador opcional", async () => {
   await withToken(async () => withFetch(async (input, init) => {
     const url = String(input);
     assert.equal(init?.method, undefined);
     assert.equal(new Headers(init?.headers).get("Authorization"), "Bearer jwt-publisher");
     if (url.endsWith("/publisher-applications/me")) return jsonResponse({ application });
     if (url.endsWith("/admin/publisher-applications?status=all")) return jsonResponse({ applications: [application] });
+    if (url.endsWith(`/admin/publisher-applications?status=all&applicationId=${application.id}`)) return jsonResponse({ applications: [application] });
     assert.equal(url, "http://localhost:3000/api/admin/publisher-applications?status=rejected");
     return jsonResponse({ applications: [] });
   }, async () => {
     assert.equal((await publisherApplicationService.getMyPublisherApplication()).application?.id, application.id);
     assert.deepEqual((await publisherApplicationService.getAdminPublisherApplications("all")).applications, [application]);
+    assert.deepEqual((await publisherApplicationService.getAdminPublisherApplications("all", undefined, { applicationId: application.id })).applications, [application]);
     assert.deepEqual((await publisherApplicationService.getAdminPublisherApplications("rejected")).applications, []);
   }));
 });

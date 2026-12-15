@@ -47,7 +47,7 @@ export function getMyPublisherApplication() {
   return authorizedRequest<{ application: PublisherApplication | null }>("/publisher-applications/me");
 }
 
-export function getAdminPublisherApplications(status: PublisherApplicationStatusFilter, signal?: AbortSignal, filters: PageParams & { sort?: string } = {}) {
+export function getAdminPublisherApplications(status: PublisherApplicationStatusFilter, signal?: AbortSignal, filters: PageParams & { sort?: string; applicationId?: string } = {}) {
   return authorizedRequest<{ applications: PublisherApplicationWithApplicant[]; pagination: Pagination }>(
     `/admin/publisher-applications${queryString({ status, ...filters })}`, { signal },
   );

@@ -55,7 +55,8 @@ function safeDetails(value: unknown): ApiErrorDetails | undefined {
 export async function apiRequest<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
   const { body, token, ...requestOptions } = options;
   const headers = new Headers(options.headers);
-  if (body !== undefined) headers.set("Content-Type", "application/json");
+  const isMultipart = body instanceof FormData;
+  if (body !== undefined && !isMultipart) headers.set("Content-Type", "application/json");
   if (token) headers.set("Authorization", `Bearer ${token}`);
 
   let response: Response;
@@ -63,7 +64,7 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
     response = await fetch(`${getApiBaseUrl()}${path.startsWith("/") ? path : `/${path}`}`, {
       ...requestOptions,
       headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: isMultipart ? body : JSON.stringify(body),
     });
   } catch {
     throw new ApiError(0, "No se pudo conectar con el servidor. Intentá nuevamente.");

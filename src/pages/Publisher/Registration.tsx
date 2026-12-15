@@ -4,11 +4,13 @@ import { Clock3, FileText, RefreshCw } from "lucide-react";
 import ActivityCard from "../../components/ActivityCard";
 import PublisherApplicationRejectionCard from "../../components/PublisherApplicationRejectionCard";
 import UserForm from "../../components/UserForm";
+import VerificationResend from "../../components/VerificationResend";
 import { Button } from "../../components/ui/button";
 import { Card, CardContent, CardHeader } from "../../components/ui/card";
 import { FieldError } from "../../components/ui/field-error";
 import { FormSkeleton } from "../../components/LoadingSkeletons";
 import { useAuth } from "../../hooks/use-auth";
+import { recordAuthEmailRequest } from "../../lib/auth-flow";
 import { formatDate } from "../../lib/formatters";
 import { canReapplyPublisherApplication, publisherApplicationStatusLabels } from "../../lib/publisher-application";
 import { publicPublisherApplicationInput, publisherApplicationInput } from "../../lib/user-form";
@@ -30,7 +32,7 @@ export default function PublisherRegistration({ mode }: { mode: "visitor" | "int
   const [applicationError, setApplicationError] = useState("");
   const [formError, setFormError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [publicSuccess, setPublicSuccess] = useState("");
+  const [verificationEmail, setVerificationEmail] = useState("");
   const upgrade = mode === "interested";
 
   const showApplication = useCallback(async (next: PublisherApplication | null) => {
@@ -61,8 +63,10 @@ export default function PublisherRegistration({ mode }: { mode: "visitor" | "int
     setIsSubmitting(true);
     setFormError("");
     try {
-      const response = await registerPublicPublisherApplication(publicPublisherApplicationInput(values));
-      setPublicSuccess(response.message);
+      const input = publicPublisherApplicationInput(values);
+      await registerPublicPublisherApplication(input);
+      recordAuthEmailRequest("verification", input.email);
+      setVerificationEmail(input.email);
       return true;
     } catch (error) {
       setFormError(messageFrom(error));
@@ -92,7 +96,7 @@ export default function PublisherRegistration({ mode }: { mode: "visitor" | "int
   }
 
   const isPending = application?.status === "pending";
-  const showForm = !isLoadingApplication && !applicationError && !application && !publicSuccess;
+  const showForm = !isLoadingApplication && !applicationError && !application && !verificationEmail;
 
   return (
     <section className="min-w-0 space-y-5" aria-label="Solicitud de publicador">
@@ -142,28 +146,30 @@ export default function PublisherRegistration({ mode }: { mode: "visitor" | "int
           <Button onClick={() => void loadApplication()}>Actualizar estado</Button>
         </section>
       )}
-      {publicSuccess ? (
+      {verificationEmail ? (
         <section className="space-y-4">
           <h2 className="text-xl font-semibold">Solicitud enviada</h2>
-          <p role="status">{publicSuccess} Verificá tu correo antes de iniciar sesión.</p>
+          <p className="text-sm text-muted-foreground">Verificá tu correo antes de iniciar sesión.</p>
+          <VerificationResend email={verificationEmail} initiallySent />
           <div className="flex flex-wrap gap-2">
-            <Button asChild><Link to="/">Iniciar sesión</Link></Button>
+            <Button asChild><Link to="/" state={{ openLogin: true }}>Iniciar sesión</Link></Button>
             <Button asChild variant="outline"><Link to="/">Ir al inicio</Link></Button>
           </div>
         </section>
       ) : showForm && (
         <Card className="gap-5 py-5 sm:py-6">
-          <CardHeader className="flex items-center gap-3 px-4 sm:px-6">
+          <CardHeader className="flex items-start gap-3 px-4 sm:px-6">
             <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-accent text-accent-foreground">
               <FileText className="size-5" aria-hidden="true" />
             </span>
             <div className="min-w-0">
-              <h1 className="font-grotesk text-lg font-semibold">{upgrade ? "Datos del publicador" : "Registro de publicadores"}</h1>
-              {upgrade && user ? (
-                <p className="mt-1 text-sm text-foreground/70 wrap-anywhere">
+              <h1 className="font-grotesk text-xl leading-tight font-semibold sm:text-2xl">Alta de publicador</h1>
+              <p className="mt-1 text-sm text-foreground/70">Completá estos datos para solicitar la habilitación como publicador.</p>
+              {upgrade && user && (
+                <p className="mt-2 text-sm text-foreground/70 wrap-anywhere">
                   {user.firstName} {user.lastName} <span aria-hidden="true">·</span> {user.email}
                 </p>
-              ) : <p className="mt-1 text-sm text-foreground/70">Completá los datos para solicitar la habilitación como publicador.</p>}
+              )}
             </div>
           </CardHeader>
           <CardContent className="px-4 sm:px-6">

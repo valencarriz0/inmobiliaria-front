@@ -4,19 +4,20 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Button } from "../ui/button";
 import { FieldError } from "../ui/field-error";
 import { InputField } from "../ui/input-field";
-import { SuccessNotice } from "../ui/success-notice";
 import UserForm from "../UserForm";
+import VerificationResend from "../VerificationResend";
+import ForgotPasswordForm from "./ForgotPasswordForm";
 import { useFormValidation } from "../../hooks/use-form-validation";
 import { useAuth } from "../../hooks/use-auth";
 import { validateEmail } from "../../lib/validation";
 import { registrationInput } from "../../lib/user-form";
 import { roleHome } from "../../lib/auth-navigation";
 import { ApiError, type ApiErrorDetails } from "../../services/api";
-import { forgotPassword, resendVerification } from "../../services/authService";
 import type { UserFormValues } from "../../types/user";
-import { savePostVerificationReturn } from "../../lib/auth-flow";
+import { recordAuthEmailRequest, savePostVerificationReturn } from "../../lib/auth-flow";
 
 const invalidCredentialsMessage = "El correo electrónico o la contraseña son incorrectos.";
+const unverifiedEmailMessage = "Tu correo todavía no fue verificado.";
 
 function messageFrom(error: unknown) {
   return error instanceof ApiError ? error.message : "Ocurrió un error inesperado. Intentá nuevamente.";
@@ -57,16 +58,19 @@ export default function AuthModals({ triggerVariant = "default" }: { triggerVari
     }
   }, [location, navigate, setAuthDialog]);
   const [loginValues, setLoginValues] = useState({ email: "", password: "" });
-  const [notice, setNotice] = useState("");
   const [formError, setFormError] = useState("");
   const [serverErrors, setServerErrors] = useState<Partial<Record<keyof UserFormValues, string>>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const pendingLogin = useRef<symbol | null>(null);
+  const verificationTitle = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (authDialog === "verification") verificationTitle.current?.focus();
+  }, [authDialog]);
+
   const validation = useFormValidation(() => ({
     email: validateEmail(loginValues.email),
     password: !loginValues.password ? "La contraseña es obligatoria." : undefined,
   }));
-  const forgotValidation = useFormValidation(() => ({ email: validateEmail(loginValues.email) }));
   const loginWarningId = useId();
   const loginWarning = formError || Object.values(validation.errors).join(" ");
   const showingRegistration = !passwordChanged && authDialog === "register";
@@ -83,12 +87,10 @@ export default function AuthModals({ triggerVariant = "default" }: { triggerVari
     pendingLogin.current = null;
     setAuthDialog(next);
     setLoginValues({ email: "", password: "" });
-    setNotice("");
     setFormError("");
     setServerErrors({});
     setIsSubmitting(false);
     validation.resetValidation();
-    forgotValidation.resetValidation();
   }
 
   function updateLoginField(field: keyof typeof loginValues, value: string) {
@@ -116,7 +118,7 @@ export default function AuthModals({ triggerVariant = "default" }: { triggerVari
           ? "La contraseña debe tener al menos 6 caracteres."
           : invalidCredentialsMessage);
       } else {
-        setFormError(error instanceof ApiError && error.code === "EMAIL_NOT_VERIFIED" ? "Tu correo todavía no fue verificado." : messageFrom(error));
+        setFormError(error instanceof ApiError && error.code === "EMAIL_NOT_VERIFIED" ? unverifiedEmailMessage : messageFrom(error));
       }
     } finally {
       if (pendingLogin.current === attempt) {
@@ -133,6 +135,7 @@ export default function AuthModals({ triggerVariant = "default" }: { triggerVari
     try {
       const response = await register(registrationInput(values));
       savePostVerificationReturn(location.pathname + location.search);
+      recordAuthEmailRequest("verification", response.user.email);
       setLoginValues((previous) => ({ ...previous, email: response.user.email }));
       setAuthDialog("verification");
       return true;
@@ -143,18 +146,6 @@ export default function AuthModals({ triggerVariant = "default" }: { triggerVari
     } finally {
       setIsSubmitting(false);
     }
-  }
-
-  async function resend() {
-    setIsSubmitting(true); setFormError("");
-    try { setNotice((await resendVerification(loginValues.email.trim())).message); } catch (error) { setFormError(messageFrom(error)); } finally { setIsSubmitting(false); }
-  }
-
-  async function submitForgot(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!forgotValidation.validateForm(event.currentTarget)) return;
-    setIsSubmitting(true); setFormError(""); setNotice("");
-    try { setNotice((await forgotPassword({ email: loginValues.email.trim() })).message); } catch (error) { setFormError(messageFrom(error)); } finally { setIsSubmitting(false); }
   }
 
   return (
@@ -181,42 +172,17 @@ export default function AuthModals({ triggerVariant = "default" }: { triggerVari
               </DialogFooter>
             </>
           ) : authDialog === "verification" ? <>
-            <DialogHeader><DialogTitle className="text-center text-xl font-bold">Revisá tu correo</DialogTitle><DialogDescription className="text-center">Te enviamos un enlace para verificar tu cuenta.</DialogDescription></DialogHeader>
-            {notice && <p role="status" className="text-sm text-muted-foreground">{notice}</p>}{formError && <p role="alert" className="text-sm text-destructive">{formError}</p>}
-            <DialogFooter className="sm:justify-center"><Button type="button" onClick={() => void resend()} disabled={isSubmitting}>Reenviar correo de verificación</Button><Button type="button" variant="outline" onClick={() => changeDialog("login")}>Iniciar sesión</Button></DialogFooter>
-          </> : authDialog === "forgot-password" ? <>
             <DialogHeader>
-              <DialogTitle className="text-center text-xl font-bold">Restablecer contraseña</DialogTitle>
-              <DialogDescription className="text-center text-foreground/70">
-                Te enviaremos un enlace para restablecer tu contraseña.
-              </DialogDescription>
+              <DialogTitle ref={verificationTitle} tabIndex={-1} className="text-center text-xl font-bold">Revisá tu correo</DialogTitle>
+              <DialogDescription className="text-center">Abrí el enlace para verificar tu cuenta.</DialogDescription>
             </DialogHeader>
-            <form noValidate className="space-y-4" onSubmit={submitForgot}>
-              <InputField
-                {...forgotValidation.fieldProps("email")}
-                label="Correo electrónico"
-                type="email"
-                autoComplete="email"
-                placeholder="tu@email.com"
-                required
-                value={loginValues.email}
-                disabled={isSubmitting}
-                onChange={(event) => {
-                  setLoginValues({ ...loginValues, email: event.target.value });
-                  setNotice("");
-                  setFormError("");
-                }}
-                error={forgotValidation.errors.email}
-                errorId={forgotValidation.errorId("email")}
-              />
-              <SuccessNotice>{notice}</SuccessNotice>
-              <FieldError variant="banner">{formError}</FieldError>
-              <DialogFooter>
-                <Button type="button" variant="outline" onClick={() => changeDialog("login")}>Volver</Button>
-                <Button type="submit" disabled={isSubmitting}>{isSubmitting ? "Enviando..." : "Enviar enlace"}</Button>
-              </DialogFooter>
-            </form>
-          </> : showingRegistration ? (
+            <VerificationResend email={loginValues.email} initiallySent />
+            <DialogFooter className="sm:justify-center">
+              <Button type="button" variant="link" onClick={() => changeDialog("login")}>Iniciar sesión</Button>
+            </DialogFooter>
+          </> : authDialog === "forgot-password" ? (
+            <ForgotPasswordForm onBack={() => changeDialog("login")} />
+          ) : showingRegistration ? (
             <>
               <DialogHeader className="shrink-0 gap-1 px-5 pt-5 text-left sm:px-7 sm:pt-6">
                 <DialogTitle className="pr-8 font-grotesk text-xl leading-tight font-semibold">Registro</DialogTitle>
@@ -262,12 +228,11 @@ export default function AuthModals({ triggerVariant = "default" }: { triggerVari
                     onChange={(event) => updateLoginField("password", event.target.value)}
                   />
                   <FieldError id={loginWarningId} variant="banner">{loginWarning}</FieldError>
+                  {formError === unverifiedEmailMessage && <VerificationResend email={loginValues.email} />}
                   <div className="flex flex-col items-center gap-2 text-sm text-muted-foreground">
                     <Button type="button" variant="link" className="p-0 h-auto text-xs" onClick={() => changeDialog("forgot-password")}>Olvidé mi contraseña</Button>
                     <p>¿No estás registrado? <Button type="button" variant="link" className="p-0 h-auto text-xs text-foreground" onClick={() => changeDialog("register")}>Registrate aquí</Button></p>
                   </div>
-                  {notice && <p role="status" className="text-sm text-muted-foreground">{notice}</p>}
-                  {formError && formError === "Tu correo todavía no fue verificado." && <Button type="button" variant="outline" onClick={() => void resend()} disabled={isSubmitting}>Reenviar correo de verificación</Button>}
                   <Button type="submit" className="w-full" disabled={isSubmitting}>{isSubmitting ? "Ingresando..." : "Iniciar sesión"}</Button>
                 </form>
               )}

@@ -19,6 +19,7 @@ vi.mock("../src/services/publisherApplicationService", () => ({ getMyPublisherAp
 
 const account = { firstName: "Martina", lastName: "Costa", email: "martina@example.com", role: "interested", phone: "+54 11 5555 0100" };
 const createdAt = "2026-11-28T15:00:00Z";
+const applicationInstructions = "Completá estos datos para solicitar la habilitación como publicador.";
 
 beforeEach(() => {
   useAuthMock.mockReturnValue({ user: account, isLoading: false, refreshUser: vi.fn(), registerPublicPublisherApplication: registerPublic });
@@ -52,7 +53,8 @@ it("muestra la misma tarjeta de rechazo en el perfil y en la solicitud, y permit
   expect(applicationCard.getByText(reason)).toBeTruthy();
   await user.click(applicationCard.getByRole("button", { name: "Volver a solicitar" }));
 
-  expect(screen.getByRole("heading", { name: "Datos del publicador" })).toBeTruthy();
+  expect(applicationPage.getByRole("heading", { name: "Alta de publicador", level: 1 })).toBeTruthy();
+  expect(applicationPage.getByText(applicationInstructions)).toBeTruthy();
   expect(screen.getByRole("button", { name: "Enviar solicitud" })).toBeTruthy();
   expect(screen.queryByRole("article")).toBeNull();
   expect(screen.getByText(/martina@example.com/)).toBeTruthy();
@@ -111,7 +113,8 @@ it("abre el registro anterior en Publicar y permite registrar una inmobiliaria d
   expect(screen.queryByRole("link", { name: "Publicar" })).toBeNull();
   expect(screen.getByRole("button", { name: "Acceder" })).toBeTruthy();
   expect(page.queryByRole("heading", { name: "Publicá tu propiedad" })).toBeNull();
-  expect(page.getByRole("heading", { name: "Registro de publicadores", level: 1 })).toBeTruthy();
+  expect(page.getByRole("heading", { name: "Alta de publicador", level: 1 })).toBeTruthy();
+  expect(page.getByText(applicationInstructions)).toBeTruthy();
 
   await user.click(screen.getByRole("radio", { name: "Inmobiliaria" }));
   await user.type(screen.getByRole("textbox", { name: "Nombre de la persona responsable" }), "Ana");
@@ -125,6 +128,9 @@ it("abre el registro anterior en Publicar y permite registrar una inmobiliaria d
   await user.click(screen.getByRole("button", { name: "Enviar solicitud" }));
 
   expect(await screen.findByRole("heading", { name: "Solicitud enviada" })).toBeTruthy();
+  expect(page.getByRole("status").textContent).toBe("El correo de verificación se envió correctamente.");
+  expect(page.getByRole("timer").textContent).toBe("1:00");
+  expect(page.getByRole("button", { name: "Reenviar correo de verificación" })).toHaveProperty("disabled", true);
   expect(registerPublic).toHaveBeenCalledWith({
     firstName: "Ana", lastName: "Pérez", email: "ana@example.com", phone: "+54 11 5555 0100",
     publisherType: "agency", taxId: "30123456789", agencyName: "Inmobiliaria Centro", password: "Clave123", passwordConfirm: "Clave123",

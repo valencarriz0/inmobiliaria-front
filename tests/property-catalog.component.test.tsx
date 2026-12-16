@@ -18,6 +18,25 @@ beforeEach(() => {
   }));
 });
 
+it("vuelve al encabezado de resultados al cambiar de página", async () => {
+  const user = userEvent.setup();
+  render(<MemoryRouter><PropertyCatalog /></MemoryRouter>);
+  await screen.findByText("Página 1 de 2");
+  const heading = screen.getByRole("heading", { name: "Propiedades disponibles" });
+  const scroll = vi.spyOn(heading, "scrollIntoView");
+
+  await user.click(screen.getByRole("button", { name: "Siguiente" }));
+  await screen.findByText("Página 2 de 2");
+  expect(document.activeElement).toBe(heading);
+  expect(scroll).toHaveBeenCalledExactlyOnceWith({ block: "start", behavior: "auto" });
+
+  await user.click(screen.getByRole("button", { name: "Anterior" }));
+  await screen.findByText("Página 1 de 2");
+  expect(document.activeElement).toBe(heading);
+  expect(scroll).toHaveBeenCalledTimes(2);
+  scroll.mockRestore();
+});
+
 it("aplica categoría y ubicación al elegirlas y reinicia la paginación", async () => {
   const user = userEvent.setup();
   render(<MemoryRouter initialEntries={["/?page=2"]}><PropertyCatalog /></MemoryRouter>);

@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useProperties } from "../hooks/use-properties";
 import { readPropertySearchValues, serializePropertySearchFilters, toPropertySearchFilters, updatePropertySearchValues } from "../lib/property-search";
@@ -18,6 +18,7 @@ const sortOptions = [["newest", "Más recientes"], ["price_asc", "Precio: menor 
 export default function PropertyCatalog({ viewerId, sessionLoading = false }: { viewerId?: string; sessionLoading?: boolean }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const [clearVersion, setClearVersion] = useState(0);
+  const resultsHeading = useRef<HTMLHeadingElement>(null);
   const values = readPropertySearchValues(searchParams);
   const filters = toPropertySearchFilters(values);
   const changePage = useCallback((page: number, replace = false) => {
@@ -26,6 +27,11 @@ export default function PropertyCatalog({ viewerId, sessionLoading = false }: { 
   const { data, loading: fetching, error, refresh } = useProperties(filters, changePage, viewerId, sessionLoading);
   const loading = sessionLoading || fetching;
   const { properties = [], pagination } = data ?? {};
+  const changeResultsPage = (page: number) => {
+    changePage(page);
+    resultsHeading.current?.focus({ preventScroll: true });
+    resultsHeading.current?.scrollIntoView({ block: "start", behavior: "auto" });
+  };
   const updateFilters = (changes: Partial<PropertySearchValues>, replace = false) => {
     const next = updatePropertySearchValues(searchParams, { ...changes, page: "" });
     if (next.toString() !== searchParams.toString()) setSearchParams(next, { replace });
@@ -43,7 +49,12 @@ export default function PropertyCatalog({ viewerId, sessionLoading = false }: { 
   return <>
     <SearchBar values={values} onChange={updateFilters} onClear={clear} clearVersion={clearVersion} onCreateAlert={viewerId ? saveAlert : undefined} />
     <section aria-labelledby="property-results-title" aria-busy={loading}>
-      <h2 id="property-results-title" className="text-3xl font-bold mb-4 font-[family-name:var(--font-grotesk)] text-center">Propiedades disponibles</h2>
+      <h2
+        ref={resultsHeading}
+        id="property-results-title"
+        tabIndex={-1}
+        className={`text-3xl font-bold mb-4 font-[family-name:var(--font-grotesk)] text-center scroll-mt-20 ${viewerId ? "max-[1099px]:scroll-mt-32" : ""}`}
+      >Propiedades disponibles</h2>
       {filters === undefined ? <p role="alert" className="text-center">La búsqueda tiene filtros inválidos. Revisá los campos indicados o limpiá los filtros.</p>
         : loading && properties.length === 0 ? <PropertyGridSkeleton />
           : error ? <div className="text-center space-y-4"><p role="alert">No se pudieron cargar las propiedades.</p><Button variant="outline" onClick={refresh}>Reintentar</Button></div>
@@ -54,7 +65,7 @@ export default function PropertyCatalog({ viewerId, sessionLoading = false }: { 
                   <SortControl label="Ordenar propiedades" value={filters.sort ?? "newest"} options={sortOptions} onChange={changeSort} />
                 </div>
                 <PropertyList properties={properties} />
-                {pagination && <PaginationControls label="Paginación" page={pagination.page} totalPages={pagination.totalPages} onPageChange={changePage} />}
+                {pagination && <PaginationControls label="Paginación" page={pagination.page} totalPages={pagination.totalPages} onPageChange={changeResultsPage} />}
               </>}
     </section>
     {!sessionLoading && <RecentProperties viewerId={viewerId} />}

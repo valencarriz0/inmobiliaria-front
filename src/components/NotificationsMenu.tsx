@@ -89,14 +89,20 @@ function NotificationInbox({ publisher, refreshUser }: { publisher: boolean; ref
           <Button variant="link" size="sm">Reintentar</Button>
         </DropdownMenuItem>
       </div> : data?.notifications.length ? <>
-        {data.notifications.map((notification) => <DropdownMenuItem key={notification.id} disabled={updating} onSelect={(event) => {
-          if (!notification.readAt && notification.type !== "new_consultation") event.preventDefault();
-          void open(notification);
-        }} className={`flex flex-col items-start gap-1 whitespace-normal py-3 ${notification.readAt ? "" : "bg-muted/50"}`}>
-          <span className="font-medium">{notification.title}</span>
-          {notification.message && <span className="text-xs whitespace-pre-line wrap-anywhere text-muted-foreground">{notification.message}</span>}
-          <time className="text-xs text-muted-foreground">{formatDate(notification.createdAt)}</time>
-        </DropdownMenuItem>)}
+        {data.notifications.map((notification) => {
+          const isUnread = !notification.readAt;
+          return <DropdownMenuItem key={notification.id} disabled={updating} onSelect={(event) => {
+            if (isUnread && notification.type !== "new_consultation") event.preventDefault();
+            void open(notification);
+          }} className={`flex flex-col items-start gap-1 whitespace-normal py-3 ${isUnread ? "bg-accent/60" : ""}`}>
+            <span className="flex w-full items-start justify-between gap-2">
+              <span className={`min-w-0 wrap-anywhere ${isUnread ? "font-semibold" : "font-medium"}`}>{notification.title}</span>
+              {isUnread && <Badge className="rounded-full">Nueva</Badge>}
+            </span>
+            {notification.message && <span className="text-xs whitespace-pre-line wrap-anywhere text-muted-foreground">{notification.message}</span>}
+            <time className="text-xs text-muted-foreground">{formatDate(notification.createdAt)}</time>
+          </DropdownMenuItem>;
+        })}
         <PaginationControls inMenu label="Paginación de notificaciones" page={page} totalPages={data.pagination.totalPages} onPageChange={setPage} />
       </> : <p className="p-3 text-sm text-muted-foreground">No tenés notificaciones.</p>}
     </DropdownMenuContent>
